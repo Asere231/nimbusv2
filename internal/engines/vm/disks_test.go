@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -11,6 +13,23 @@ import (
 	"github.com/Asere231/nimbusv2/internal/engines/vm"
 	"github.com/Asere231/nimbusv2/internal/engines/vm/vmtest"
 )
+
+// hasMu is for the lists of disks, which an engine reads while a test changes them.
+var hasMu sync.Mutex
+
+func disksIn(has map[string][]vm.Disk) func(string) []vm.Disk {
+	return func(id string) []vm.Disk {
+		hasMu.Lock()
+		defer hasMu.Unlock()
+		return has[id]
+	}
+}
+
+func noDisks(has map[string][]vm.Disk, id string) {
+	hasMu.Lock()
+	defer hasMu.Unlock()
+	delete(has, id)
+}
 
 const diskVolume = "nimbus-t-disks-1"
 
@@ -24,7 +43,7 @@ func diskEngine(t *testing.T, keep bool, has map[string][]vm.Disk) (*vm.Engine, 
 	}
 	f.Images["ubuntu:24.04"] = true
 	return vm.New(vm.Config{NamePrefix: "nimbus-t", Machines: vmtest.Machines(t, f), KeepRunning: keep, DiskVolume: diskVolume,
-		Disks: func(id string) []vm.Disk { return has[id] }}, f), f
+		Disks: disksIn(has)}, f), f
 }
 
 func startMachine(t *testing.T, e *vm.Engine, id string) *vm.Instance {
@@ -75,7 +94,7 @@ func TestTheVolumeOfTheDisksGoesWithTheLastOfThem(t *testing.T) {
 	volumeIs(t, f, false, "nothing")
 
 	// The other way round, and a machine without disks has a place there too.
-	delete(has, "a")
+	noDisks(has, "a")
 	a = startMachine(t, e, "a")
 	_ = e.DeleteDisk(ctx, "two")
 	volumeIs(t, f, true, "a machine without disks")
@@ -94,7 +113,7 @@ func TestAStopKeepsTheVolumeOnlyForWhatIsKept(t *testing.T) {
 	knows := f.OnEnd
 	machines := vmtest.Machines(t, f)
 	f.OnEnd = knows // what is in the volume
-	next := vm.New(vm.Config{NamePrefix: "nimbus-t", Machines: machines, KeepRunning: true, DiskVolume: diskVolume, Disks: func(id string) []vm.Disk { return has[id] }}, f)
+	next := vm.New(vm.Config{NamePrefix: "nimbus-t", Machines: machines, KeepRunning: true, DiskVolume: diskVolume, Disks: disksIn(has)}, f)
 	next.Reattach(ctx, nil)
 	if err := next.DeleteFor(ctx, "a", "a"); err != nil {
 		t.Error(err)
@@ -104,7 +123,7 @@ func TestAStopKeepsTheVolumeOnlyForWhatIsKept(t *testing.T) {
 	volumeIs(t, f, false, "after the restart it was all deleted")
 
 	// One that a killed Nimbus was making is known to nobody.
-	delete(has, "a")
+	noDisks(has, "a")
 	startMachine(t, next, "b")
 	next = vm.New(vm.Config{NamePrefix: "nimbus-t", KeepRunning: true, DiskVolume: diskVolume}, f)
 	_ = next.DeleteFor(ctx, "b", "b")
@@ -200,18 +219,17 @@ func TestAMachineThatWasDeletedGetsNoDisks(t *testing.T) {
 	f.Images["ubuntu:24.04"] = true
 	var e *vm.Engine
 	var a *vm.Instance
-	gone := false
+	var gone atomic.Bool
 	e = vm.New(vm.Config{NamePrefix: "nimbus-t", Machines: vmtest.Machines(t, f), KeepRunning: true, DiskVolume: diskVolume,
 		Disks: func(string) []vm.Disk {
-			if gone {
-				gone = false
+			if gone.CompareAndSwap(true, false) {
 				_ = e.Delete(ctx, a)
 				return []vm.Disk{{ID: "late", GB: 1}}
 			}
 			return nil
 		}}, f)
 	a = startMachine(t, e, "a")
-	gone = true
+	gone.Store(true)
 	_ = e.SettleDisks(ctx, "a")
 	volumeIs(t, f, false, "deleted while its disks were settled")
 }

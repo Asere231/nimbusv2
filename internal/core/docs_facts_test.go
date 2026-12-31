@@ -128,3 +128,76 @@ func TestTheCLIPageBeginsWithEveryCommand(t *testing.T) {
 		}
 	}
 }
+
+// A page that the handbook does not list is found by nobody. The dated
+// handoffs and the map's own sources are not pages of the handbook.
+func TestTheHandbookListsEveryPage(t *testing.T) {
+	root := repoRoot(t)
+	doc := readDoc(t, filepath.Join(root, "docs", "README.md"))
+	pages, err := filepath.Glob(filepath.Join(root, "docs", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pages) < 12 {
+		t.Fatalf("found %d pages; this test is not looking where it thinks", len(pages))
+	}
+	for _, p := range pages {
+		name := filepath.Base(p)
+		if name == "README.md" || strings.HasPrefix(name, "HANDOFF-") || strings.HasPrefix(name, "CONSTANTINOPLE-") {
+			continue
+		}
+		if !strings.Contains(doc, "]("+name+")") {
+			t.Errorf("docs/README.md does not link to %s", name)
+		}
+	}
+}
+
+// Blocks was added, and the first paragraph of the README went on saying that
+// the page has two views. The names are those on the page's own buttons.
+func TestTheReadmeNamesEveryView(t *testing.T) {
+	root := repoRoot(t)
+	readme := readDoc(t, filepath.Join(root, "README.md"))
+	_, status, ok := strings.Cut(readme, "**Status (v")
+	if !ok {
+		t.Fatal("README.md has no Status")
+	}
+	status, _, _ = strings.Cut(status, "\n\n")
+	files, err := filepath.Glob(filepath.Join(root, "internal", "ui", "static", "view-*.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := []string{"Classic"}
+	for _, f := range files {
+		if m := regexp.MustCompile(`(?m)^  id: "[a-z]+", label: "([^"]+)"`).FindStringSubmatch(readDoc(t, f)); m != nil {
+			names = append(names, m[1])
+		}
+	}
+	// All of them may be taken out (docs/VIEWS.md), and then views.js has no line.
+	list := readDoc(t, filepath.Join(root, "internal", "ui", "static", "views.js"))
+	if plugged := strings.Count(list, "VIEWS.push("); len(names)-1 != plugged {
+		t.Fatalf("views.js has %d views and their files name %v; this test is not looking where it thinks", plugged, names[1:])
+	}
+	for _, n := range names {
+		if !strings.Contains(status, "**"+n+"**") {
+			t.Errorf("the Status in README.md does not name the view %s", n)
+		}
+	}
+}
+
+// Both pages began at `go build`, and neither said of what.
+func TestTheInstallStepsBeginWithTheSource(t *testing.T) {
+	root := repoRoot(t)
+	mod := readDoc(t, filepath.Join(root, "go.mod"))
+	m := regexp.MustCompile(`(?m)^module (\S+)`).FindStringSubmatch(mod)
+	if m == nil {
+		t.Fatal("go.mod names no module")
+	}
+	for _, name := range []string{"README.md", "docs/INSTALL.md"} {
+		doc := readDoc(t, filepath.Join(root, filepath.FromSlash(name)))
+		clone := strings.Index(doc, "git clone https://"+m[1])
+		build := strings.Index(doc, "go build -o bin/nimbus")
+		if clone < 0 || build < 0 || clone > build {
+			t.Errorf("%s does not say how to get the source before it says how to build it", name)
+		}
+	}
+}

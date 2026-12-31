@@ -65,6 +65,10 @@ it never calls a real cloud endpoint.
 - **[ARCHITECTURE.md](ARCHITECTURE.md)** — the shape of the code, how a
   request flows, the store and event journal, the engines, the visualizer,
   and how to add a resource type.
+- **[VIEWS.md](VIEWS.md)** — the page's four views (3D, Map, Blocks and
+  Classic), which file belongs to which, and how to take one out.
+- **[MAP-LIVE-TEST.md](MAP-LIVE-TEST.md)** — the test before a release: one
+  of every resource type, looked at in a real browser, and what it found.
 - **[CHANGELOG.md](CHANGELOG.md)** — what changed, and why.
 - **[ROADMAP.md](ROADMAP.md)** — what is coming, and what was decided
   against.

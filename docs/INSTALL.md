@@ -48,7 +48,7 @@ docker pull mcr.microsoft.com/azure-functions/python:4-python3.11  # Azure Funct
 docker pull nginx:alpine                                     # Container Apps, Cloud Run
 docker pull debian:12                                        # VMs
 docker pull registry:2                                       # container registries
-docker pull postgres:16-alpine                                   # PostgreSQL servers, by their version
+docker pull postgres:16-alpine                               # PostgreSQL servers, by their version
 ```
 
 An Azure web app that is code rather than a container runs in App Service's own
@@ -62,6 +62,16 @@ itself and simply take longer; one with no network at all fails with a
 message naming the image and this command.
 
 ## Build
+
+Get the source first. For one release and not the newest, add `--branch` and its tag:
+
+```bash
+git clone https://github.com/Asere231/nimbusv2
+```
+
+```bash
+cd nimbusv2
+```
 
 ```bash
 go build -o bin/nimbus ./cmd/nimbus

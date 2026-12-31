@@ -450,6 +450,37 @@ func TestPeeredNetworksReachEachOtherAndNoFurther(t *testing.T) {
 	}
 }
 
+// Terraform makes both halves of a peering at once. Each looked for the other
+// before either was stored, and both said Initiated for good.
+func TestTwoPeeringsMadeAtOnceAreConnected(t *testing.T) {
+	l := newNetLab(t)
+	l.put(l.at("virtualNetworks/b"), `{"properties":{"addressSpace":{"addressPrefixes":["10.2.0.0/16"]}}}`)
+	halves := [][2]string{{"v", "b"}, {"b", "v"}}
+	path := func(h [2]string) string {
+		return l.at("virtualNetworks/" + h[0] + "/virtualNetworkPeerings/" + h[1])
+	}
+	for round := 0; round < 100; round++ {
+		var wg sync.WaitGroup
+		for _, h := range halves {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				l.send("PUT", path(h), `{"properties":{"remoteVirtualNetwork":{"id":"`+l.at("virtualNetworks/"+h[1])+`"}}}`)
+			}()
+		}
+		wg.Wait()
+		for _, h := range halves {
+			_, got := l.send("GET", path(h), "")
+			if state := str(objAt(got, "properties")["peeringState"]); state != "Connected" {
+				t.Fatalf("round %d: %s to %s is %q", round, h[0], h[1], state)
+			}
+		}
+		for _, h := range halves {
+			l.send("DELETE", path(h), "")
+		}
+	}
+}
+
 func TestWhatIsOutsideANetwork(t *testing.T) {
 	for _, c := range []struct {
 		near []string

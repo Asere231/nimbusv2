@@ -10,7 +10,7 @@ terraform apply  ──HTTP───▶  Nimbus AWS         :4702 ──┼▶ s
 terraform apply  ──HTTP───▶  Nimbus GCP         :4703 ──┘
 ```
 
-**Status (v0.30.0):** all three clouds, in one process — and **all three
+**Status (v0.31.0):** all three clouds, in one process — and **all three
 run code**: Lambda, Azure Functions and Cloud Functions, each the way
 that cloud really does it. Control planes, storage data planes, real
 Kubernetes clusters, Cloud Run and Container Apps services, PostgreSQL
@@ -18,7 +18,8 @@ servers, queues and brokers, and compute instances that really boot, as
 containers or as **real virtual machines** — on networks whose firewall
 rules decide what reaches what. IAM, Azure RBAC and GCP IAM actually
 refuse, and a Key Vault **signs without exporting the key**. The page
-shows it all as a city, in 3D or from above. Driven by Terraform, `az`,
+shows it all in four views: as a city in **3D** or from above on the **Map**,
+as plain **Blocks**, or as the **Classic** graph. Driven by Terraform, `az`,
 `aws`, `gcloud` and `kubectl`. Verified on macOS, Linux and Windows.
 See [docs/ROADMAP.md](docs/ROADMAP.md) for what is and is not covered.
 
@@ -35,6 +36,7 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what is and is not covered.
 | [CROSS-CLOUD.md](docs/CROSS-CLOUD.md) | calling one cloud from another, measured — and where it does not work |
 | [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | symptoms, causes and fixes |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | how it works, and how to add a resource type |
+| [VIEWS.md](docs/VIEWS.md) | the page's four views, and how to take one out |
 | [GCLOUD.md](docs/GCLOUD.md) | the `gcloud` command set |
 | [OFFLINE.md](docs/OFFLINE.md) | running with no internet at all |
 | [LIMITATIONS.md](docs/LIMITATIONS.md) | what cannot be done, and why |
@@ -45,9 +47,14 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what is and is not covered.
 
 Needs Go 1.24+, and Docker for anything that really runs a container.
 Works on macOS, Windows and Linux — see
-[platform notes](docs/INSTALL.md#platform-notes).
+[platform notes](docs/INSTALL.md#platform-notes). Using it needs written
+permission: see [License](#license).
 
 ```bash
+# get the source
+git clone https://github.com/Asere231/nimbusv2
+cd nimbusv2
+
 # build
 go build -o bin/nimbus ./cmd/nimbus          # Windows: go build -o bin\nimbus.exe .\cmd\nimbus
 
@@ -141,7 +148,7 @@ export AWS_ACCESS_KEY_ID=nimbus AWS_SECRET_ACCESS_KEY=nimbus AWS_DEFAULT_REGION=
 
 aws --endpoint-url http://localhost:4702 sts get-caller-identity
 aws --endpoint-url http://localhost:4702 s3 cp README.md s3://demo/
-aws --endpoint-url http://localhost:4702 lambda invoke --function-name writer /dev/stdout
+aws --endpoint-url http://localhost:4702 lambda invoke --function-name writer answer.json
 ```
 
 Among the examples, `aws-basic` applies 14 resources across STS, EC2, S3 and IAM;

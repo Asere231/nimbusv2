@@ -1,10 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.31.0 — 2026-12-31
+
+**A fourth view of the page, and a new home.** No milestone. The clouds do what they did in
+0.30.0, but for one repair: what is new is the page's **Blocks** view, the repository and the license.
+
+**Coming from 0.30.0:** read the license first, because it is another one. A data directory of
+0.30.0 loads as it is (tried with one of every resource type on all three clouds, 2026-12-31). The
+module's path is another, for a program that imports Nimbus.
 
 - **Changed**: the repository is `github.com/Asere231/nimbusv2`, and so is the Go module. It begins
   with one commit; `Asere231/nimbus`, now private, keeps the history up to 0.30.0 and its tag.
-- **Changed**: the license. From the next version on, all rights are reserved, and nobody may use,
+- **Changed**: the license. From 0.31.0 on, all rights are reserved, and nobody may use,
   copy, modify, distribute, sell or sublicense Nimbus without prior written permission
   ([LICENSE](../LICENSE)). Copies of 0.30.0, and any earlier copy that came with the GNU
   Affero General Public License, version 3, stay under that license.
@@ -19,6 +26,11 @@
   on an M2, and can be taken out by its own files ([VIEWS.md](VIEWS.md)).
 - **Fixed**: the camera's keys work on a page just opened and after a click on a button, in 3D, Map
   and Blocks. X and 0 did nothing until the drawing itself was clicked (found on Windows, 2026-12-31).
+- **Fixed**: two halves of an Azure VNet peering that were made at the same moment, as Terraform makes
+  them, both said `Initiated` for good and not `Connected`.
+- **Fixed**: the README and the install guide begin with where to get the source, the README and the
+  handbook name all four views, and the README's Lambda example works on Windows: `/dev/stdout` there
+  ran the function and then failed.
 
 ## 0.30.0 — 2026-12-30
 

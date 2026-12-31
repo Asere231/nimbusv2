@@ -113,11 +113,18 @@ func registerNetworkPartHooks(s *Server) {
 		BeforePut: func(s *Server, t target, body, existing map[string]any) *armError {
 			props := body["properties"].(map[string]any)
 			props["peeringState"], props["peeringSyncLevel"] = "Initiated", "FullyInSync"
-			for _, r := range s.peeringsBack(t.ParentID, str(objAt(props, "remoteVirtualNetwork")["id"])) {
+			if len(s.peeringsBack(t.ParentID, str(objAt(props, "remoteVirtualNetwork")["id"]))) > 0 {
 				props["peeringState"] = "Connected"
-				s.setPeeringState(r, "Connected")
 			}
 			return nil
+		},
+		// Looked for again once this half is stored: of two made at once, the second to
+		// be stored sees the first.
+		AfterPut: func(s *Server, t target, body map[string]any) {
+			for _, r := range s.peeringsBack(t.ParentID, str(objAt(body, "properties", "remoteVirtualNetwork")["id"])) {
+				s.setPeeringState(r, "Connected")
+				s.setPeeringState(t.ID, "Connected")
+			}
 		},
 		AfterDelete: func(s *Server, t target, body map[string]any) {
 			for _, r := range s.peeringsBack(t.ParentID, str(objAt(body, "properties", "remoteVirtualNetwork")["id"])) {

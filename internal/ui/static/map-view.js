@@ -21,7 +21,7 @@ import { initPanels, apply as applyPanels, followSelection, covered, whenReplayC
 import { drawPlaces, drawConnections, drawHover, drawFilters, drawLegend, inWords, news, speak } from "./map-panel.js";
 import { getQueues } from "./api.js";
 import { counter, SOON } from "./map-waiting.js";
-import { wheelMove, pinches } from "./map-hand.js";
+import { wheelMove, pinches, strayKey } from "./map-hand.js";
 
 const lower = (s) => String(s || "").toLowerCase();
 const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -750,8 +750,8 @@ function wire() {
     invalidate();
   });
 
-  el.addEventListener("keydown", (ev) => {
-    if (!model || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  const pressed = (ev) => {
+    if (!model || !cam || ev.ctrlKey || ev.metaKey || ev.altKey) return; // no camera where a view cannot be drawn
     const step = 90, keys = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
     const turns = { q: [-60, 0], e: [60, 0], r: [0, 40], f: [0, -40], ArrowLeft: [-60, 0], ArrowRight: [60, 0], ArrowUp: [0, -40], ArrowDown: [0, 40] };
     if (cam.turn && turns[ev.key] && (ev.shiftKey || ev.key.length === 1)) { touched = true; flight = null; cam.turn(...turns[ev.key]); invalidate(); }
@@ -764,7 +764,9 @@ function wire() {
     else if (/^[np]$/i.test(ev.key)) stepBy(ev.key.toLowerCase() === "n" ? 1 : -1);
     else return;
     ev.preventDefault();
-  });
+  };
+  el.addEventListener("keydown", pressed);
+  document.addEventListener("keydown", (ev) => { if (onMap() && strayKey(ev)) pressed(ev); });
   document.addEventListener("keydown", (ev) => {
     if (ev.key !== "/" || !onMap() || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) return;
     ev.preventDefault(); $("#filter").focus();

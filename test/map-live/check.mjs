@@ -98,6 +98,10 @@ try {
   const list = await ask(); await p.until((n) => Number.parseInt(document.querySelector("#counts").textContent, 10) === n, 20000, list.length).catch(() => {}); await still();
   const byId = new Map(list.map((r) => [low(r.id), r])), names = namesOf(list), { wrong, unseen } = await counts(list);
   console.log(`${list.length} resources at ${url}, in ${view}`); say("the count", wrong);
+  // The keys of the camera work before anything was clicked, and after a button was.
+  const size = () => p.evaluate(() => window.nimbusMap().cam.scale), press = async (what) => { const was = await size(); await p.key("+", "Equal"); await still(); if (!((await size()) > was)) say("the keys", [`+ does nothing ${what}`]); };
+  const push = async (sel) => { await p.evaluate((s) => { const b = document.querySelector(s); b.focus(); b.click(); }, sel); await still(); };
+  if (list.length) { await press("on a page just opened"); await push("#map-fit"); await press("after a click on a button"); await push("#modes .active"); await press("after a click on a view's button"); }
   const from = Date.now();
   for (const r of list) {
     if (opt.only && !low(r.name).includes(low(opt.only))) continue;

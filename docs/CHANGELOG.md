@@ -17,6 +17,8 @@
   to what is chosen. It uses the three.js that is there already, and symbols drawn for
   Nimbus: the providers' own icons are not bundled. It holds 60 frames a second at 10,000 resources
   on an M2, and can be taken out by its own files ([VIEWS.md](VIEWS.md)).
+- **Fixed**: the camera's keys work on a page just opened and after a click on a button, in 3D, Map
+  and Blocks. X and 0 did nothing until the drawing itself was clicked (found on Windows, 2026-12-31).
 
 ## 0.30.0 — 2026-12-30
 

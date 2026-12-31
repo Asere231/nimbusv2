@@ -1,7 +1,7 @@
 // A mouse wheel and a trackpad on the map.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { wheelMove, pinches, maskOf } from "../../internal/ui/static/map-hand.js";
+import { wheelMove, pinches, maskOf, strayKey } from "../../internal/ui/static/map-hand.js";
 
 const near = (a, b, by = 1e-9) => assert.ok(Math.abs(a - b) < by, `${a} is not ${b}`);
 
@@ -46,4 +46,23 @@ test("a click belongs to what is painted under it, and not to the empty part of 
   const over = maskOf(data, w, h);
   assert.ok(over(6, 5) && over(4, 4) && over(7, 7), "within four pixels"); assert.ok(!over(3, 5) && !over(6, 3) && !over(8, 5) && !over(0, 0));
   assert.ok(!over(-1, 5) && !over(10, 5) && !over(6, 9) && !over(6, -1), "outside the picture");
+});
+
+// On Windows, 2026-12-31: X did nothing on a page just opened, and 0 nothing
+// after a click on a button beside the map, though "Reset view (0)" is one.
+test("a key of the camera counts with nothing in focus, or a button of the bars", () => {
+  const body = { tagName: "BODY", closest: () => null }, inside = (tagName, bar) => ({ tagName, closest: (s) => (s.split(", ").includes(bar) ? {} : null) });
+  for (const key of ["x", "X", "0", "+", "-", "q", "n"]) {
+    assert.ok(strayKey({ key, target: body }), key);
+    assert.ok(strayKey({ key, target: inside("BUTTON", ".map-tools") }), key);
+    assert.ok(strayKey({ key, target: inside("BUTTON", ".top") }), key);
+    // The buttons of the views and of the panels: Blocks is clicked, and then X.
+    assert.ok(strayKey({ key, target: inside("BUTTON", ".canvas-toolbar") }), key);
+  }
+  // A button is pressed with these, a panel is scrolled, the focus goes on.
+  for (const key of [" ", "Enter", "Tab", "Escape", "ArrowDown", "PageUp"]) for (const target of [body, inside("BUTTON", ".map-tools")]) assert.ok(!strayKey({ key, target }), key);
+  // Chrome sends a keydown with no key when a suggestion is chosen in a field.
+  for (const target of [body, inside("INPUT", ".top")]) assert.ok(!strayKey({ target }));
+  // Whoever writes is writing, and a panel's own buttons are the panel's. The map has its own keys.
+  for (const target of [inside("INPUT", ".top"), inside("SELECT", ".top"), inside("BUTTON", ".side"), { tagName: "CANVAS", closest: () => null }]) assert.ok(!strayKey({ key: "x", target }), target.tagName);
 });

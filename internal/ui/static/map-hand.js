@@ -32,6 +32,15 @@ export function pinches(el, busy, zoom) {
   for (const what of ["gesturestart", "gesturechange", "gestureend"]) el.addEventListener(what, take, { passive: false });
 }
 
+// strayKey says whether a key pressed outside the map is meant for its camera:
+// nothing is in focus, as on a page just opened, or a button of the bars that was
+// clicked last. Only keys that write a letter, for a button is pressed with Enter
+// and Space, and a panel that was clicked is scrolled with the arrows.
+export function strayKey({ key, target }) {
+  if (!key || key.length !== 1 || key === " ") return false;
+  return target.tagName === "BODY" || (target.tagName === "BUTTON" && Boolean(target.closest(".map-tools, .canvas-toolbar, .top")));
+}
+
 // maskOf is where a picture has anything painted, in squares of four pixels.
 // `data` is its pixels as a canvas gives them.
 export function maskOf(data, w, h) {

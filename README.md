@@ -10,7 +10,7 @@ terraform apply  ──HTTP───▶  Nimbus AWS         :4702 ──┼▶ s
 terraform apply  ──HTTP───▶  Nimbus GCP         :4703 ──┘
 ```
 
-**Status (v0.31.0):** all three clouds, in one process — and **all three
+**Status (v0.31.1):** all three clouds, in one process — and **all three
 run code**: Lambda, Azure Functions and Cloud Functions, each the way
 that cloud really does it. Control planes, storage data planes, real
 Kubernetes clusters, Cloud Run and Container Apps services, PostgreSQL

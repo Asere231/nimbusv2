@@ -99,6 +99,9 @@ and az makes queue, table and directory SAS there now.
 **No milestone is current.** The next one starts from Intake, when a
 study design needs something there -- not before.
 
+**0.31.1 is no milestone.** It is two repairs, of what Docker was left with and of
+virtual machines on Windows.
+
 **0.31.0 is no milestone.** It is the Blocks view, the move to `nimbusv2` and the
 license. The clouds are as in 0.30.0 but for one repair.
 

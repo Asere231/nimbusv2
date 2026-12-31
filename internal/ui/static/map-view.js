@@ -884,6 +884,9 @@ function miniWorld(g, c, m) {
 
 // ---- the legend and the picture --------------------------------------------
 function legend() {
+  // A view that opens for the first time has nothing to draw its buildings with
+  // yet. It has when it is built, and rebuild() asks again.
+  if (!scene || !cam) return;
   if (kit.legend) return kit.legend($("#map-legend-body"), model, links);
   drawLegend(model, links, (kind) => { const c = scene.portrait(kind, tableOf(state.cloud).ROOF); c.setAttribute("aria-hidden", "true"); invalidate(); return c; }, Boolean(cam.turn), Boolean(kit.grouped));
 }

@@ -2,7 +2,7 @@
 
 ## 0.31.1 — 2026-12-31
 
-**Two repairs.** No milestone. Nothing is new, and a data directory of 0.31.0 loads as it is (tried
+**Three repairs.** No milestone. Nothing is new, and a data directory of 0.31.0 loads as it is (tried
 with one of every resource type on all three clouds, 2026-12-31).
 
 - **Fixed**: Nimbus left an empty Docker volume for each cloud, `nimbus-ec2-disks-…`, `nimbus-vm-disks-…` and
@@ -13,6 +13,8 @@ with one of every resource type on all three clouds, 2026-12-31).
   Nimbus left are not looked for: `docker volume ls` shows them.
 - **Fixed**: on Windows two clouds that started their first virtual machines at the same moment could fail over
   one file that both write.
+- **Fixed**: with the Legend open, a view of the page (3D, Map or Blocks) that was opened for the first time
+  stayed empty, and did until the page was loaded again with the Legend closed.
 
 ## 0.31.0 — 2026-12-31
 

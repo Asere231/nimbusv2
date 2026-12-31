@@ -1,0 +1,21 @@
+/* The Blocks view only. It is loaded when that view is first opened, and
+   everything in it is under [data-look="blocks"]. */
+[data-look="blocks"] {
+  --bg: #0f172a; --bg-2: #17213a; --panel: #1f2b47; --line: #2d3b5c; --line-2: #46567c;
+  --text: #f1f5fb; --muted: #b3bfd6; --accent: #7cc4ff; --glass: rgba(15, 23, 42, .94) !important;
+}
+[data-look="blocks"] .canvas { background: #e9edf4 !important; }
+[data-look="blocks"].night .canvas { background: #0c1322 !important; }
+[data-look="blocks"] .top, [data-look="blocks"] .map-side, [data-look="blocks"] .map-legend, [data-look="blocks"] .side, [data-look="blocks"] .council, [data-look="blocks"] .timeline, [data-look="blocks"] #map-filters, [data-look="blocks"] #map-mini, [data-look="blocks"] #map-failed { border-color: var(--line-2) !important; }
+[data-look="blocks"] .map-side, [data-look="blocks"] .map-legend, [data-look="blocks"] .council, [data-look="blocks"] .map-tip, [data-look="blocks"] #map-failed { background-image: none; border-width: 1px; border-radius: 8px; }
+[data-look="blocks"] .side, [data-look="blocks"] .timeline, [data-look="blocks"] #map-filters { border-width: 1px; border-radius: 8px; }
+[data-look="blocks"] #filter { background: rgba(255, 255, 255, .08); }
+[data-look="blocks"] .btn[aria-pressed="true"], [data-look="blocks"] .chip.on { color: #0b1220 !important; }
+[data-look="blocks"] .btn[aria-pressed="true"] { background: var(--accent) !important; }
+[data-look="blocks"] .json .k { color: #93c5fd; } [data-look="blocks"] .json .s { color: #a7e3b8; } [data-look="blocks"] .json .n { color: #fbbf8a; } [data-look="blocks"] .json .b { color: #d8b4fe; }
+[data-look="blocks"].night #map-mini { filter: none; }
+[data-look="blocks"] .map-stroke { box-shadow: 0 0 0 3px #eef2f8; }
+[data-look="blocks"] .legend-kinds li { grid-template-columns: 40px 1fr; } [data-look="blocks"] .legend-kinds canvas { width: 36px; height: 36px; background: #f6f8fc !important; border-radius: 6px; }
+[data-look="blocks"] .legend-words { margin: 6px 0; padding-left: 18px; }
+/* There is no flight, no council and one way to see everything. */
+[data-look="blocks"] #map-tour, [data-look="blocks"] #map-fit, [data-look="blocks"] #map-council-art, [data-look="blocks"] .council .greek { display: none !important; }

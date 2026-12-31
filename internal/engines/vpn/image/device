@@ -1,0 +1,73 @@
+# A customer's gateway and one computer behind it: what `nimbus vpn connect` runs.
+# It is set up as AWS's configuration for a customer gateway says.
+set -e
+gw=$(ip route | awk '/^default via/ {print $3; exit}')
+bridge=$(ip route | awk '/scope link/ && /eth0/ {print $1; exit}')
+ip addr add "$HOST/32" dev lo
+ip addr add "$DEVICE_INSIDE/30" dev eth0
+ip route add "$OUTSIDE" via "$END"
+ip route replace default via "$gw" src "$HOST"
+cat > /etc/swanctl/conf.d/nimbus.conf <<X
+connections {
+  tunnel {
+    version=$VERSION
+    remote_addrs=$OUTSIDE
+    proposals=$IKE
+    dpd_delay=10s
+    keyingtries=0
+    local {
+      auth=psk
+      id=$DEVICE
+    }
+    remote {
+      auth=psk
+      id=$OUTSIDE
+    }
+    children {
+      net {
+        local_ts=0.0.0.0/0
+        remote_ts=0.0.0.0/0
+        esp_proposals=$ESP
+        start_action=start
+        close_action=start
+        dpd_action=restart
+      }
+    }
+  }
+  own {
+    remote_addrs=127.0.0.1
+    children {
+      net {
+        local_ts=0.0.0.0/0
+        remote_ts=$bridge
+        mode=pass
+        start_action=trap
+      }
+    }
+  }
+}
+secrets {
+  ike-tunnel {
+    secret="$KEY"
+  }
+}
+X
+cat > /etc/bird.conf <<X
+router id $DEVICE;
+protocol device { }
+protocol static own { ipv4; route $RANGE unreachable; }
+protocol bgp cloud_side {
+  local $DEVICE_INSIDE as $DEVICE_ASN;
+  neighbor $INSIDE as $ASN;
+  hold time 30;
+  direct;
+  ipv4 { import all; export where proto = "own"; };
+}
+X
+(
+  until [ -S /var/run/charon.vici ]; do sleep 0.1; done
+  swanctl --load-all
+  bird -c /etc/bird.conf -s /run/bird.ctl
+) &
+(while true; do printf 'HTTP/1.0 200 OK\r\n\r\nhello from %s\n' "$HOST" | nc -l -p 80 > /dev/null; done) &
+exec /usr/lib/strongswan/charon

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": { "description": "Two resources for a deployment stack. Without the second, the stack deletes it." },
+  "parameters": { "second": { "type": "bool", "defaultValue": true } },
+  "resources": [
+    {
+      "type": "Microsoft.Network/virtualNetworks", "apiVersion": "2023-09-01", "name": "stack-vnet",
+      "location": "[resourceGroup().location]",
+      "properties": { "addressSpace": { "addressPrefixes": ["10.9.0.0/16"] } }
+    },
+    {
+      "condition": "[parameters('second')]",
+      "type": "Microsoft.Network/networkSecurityGroups", "apiVersion": "2023-09-01", "name": "stack-nsg",
+      "location": "[resourceGroup().location]", "properties": {}
+    }
+  ]
+}

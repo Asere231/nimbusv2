@@ -1,0 +1,13 @@
+# In the machine: its disks are called what the list on stdin says, as the images of
+# its cloud have it. The list is a serial number, a size, how, and the names.
+cat > /etc/nimbus-disks.$$ && mv /etc/nimbus-disks.$$ /etc/nimbus-disks || exit 1
+cat > /usr/local/sbin/nimbus-disk-names <<'END'
+#!/bin/sh
+exec awk -v s="$1" -v p="$2" '$1 == s {for (i = 4; i <= NF; i++) printf "%s%s ", $i, p == "" ? "" : ($i ~ /^disk\// ? "-part" : "") p}' /etc/nimbus-disks
+END
+chmod 755 /usr/local/sbin/nimbus-disk-names
+cat > /etc/udev/rules.d/61-nimbus-disks.rules <<'END'
+SUBSYSTEM=="block", ENV{ID_SCSI_SERIAL}=="?*", PROGRAM="/usr/local/sbin/nimbus-disk-names $env{ID_SCSI_SERIAL} %n", SYMLINK+="%c"
+SUBSYSTEM=="block", KERNEL=="vd*", ENV{ID_SERIAL}=="?*", PROGRAM="/usr/local/sbin/nimbus-disk-names $env{ID_SERIAL} %n", SYMLINK+="%c"
+END
+udevadm control --reload && udevadm trigger --action=change --subsystem-match=block && udevadm settle -t 20

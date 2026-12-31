@@ -1,0 +1,362 @@
+:root {
+  --bg: #0d1117;
+  --bg-2: #121821;
+  --panel: #161d27;
+  --line: #243041;
+  --line-2: #2f3d52;
+  --text: #e6edf3;
+  --muted: #8b98a9;
+  --accent: #4aa3ff;
+  --good: #3fb950;
+  --warn: #d29922;
+  --bad: #f85149;
+  --real: #3fb950;
+  --modelled: #4aa3ff;
+  --state: #7d8da1;
+  --font: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f8fa; --bg-2: #ffffff; --panel: #ffffff; --line: #d8dee4; --line-2: #c4ccd5;
+    --text: #1f2328; --muted: #59636e; --accent: #0969da; --state: #6e7781;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); }
+code, pre { font-family: var(--mono); }
+button { font: inherit; color: inherit; }
+
+.top {
+  height: 56px; display: flex; align-items: center; gap: 24px; padding: 0 16px;
+  border-bottom: 1px solid var(--line); background: var(--bg-2);
+}
+.brand { display: flex; align-items: center; gap: 8px; }
+.brand .logo { color: var(--accent); display: grid; place-items: center; }
+.brand .name { font-weight: 650; font-size: 16px; letter-spacing: .2px; }
+.brand .tag { color: var(--muted); font-size: 12px; border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+
+.clouds { display: flex; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.cloud { border: 0; background: transparent; padding: 4px 12px; border-radius: 6px; cursor: pointer; color: var(--muted); }
+.cloud.active { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+.cloud:disabled { cursor: not-allowed; opacity: .5; }
+
+.status { margin-left: auto; display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.dot.ok { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); }
+.dot.down { background: var(--bad); }
+.sep { width: 1px; height: 18px; background: var(--line); }
+.muted { color: var(--muted); }
+.pad { padding: 16px; }
+
+.btn { border: 1px solid var(--line-2); background: var(--panel); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.btn:hover { border-color: var(--accent); }
+.btn.ghost { background: transparent; }
+.btn.small { padding: 2px 8px; font-size: 12px; }
+
+.layout { display: grid; grid-template-columns: 1fr 400px; height: calc(100% - 56px); }
+.canvas-wrap { display: flex; flex-direction: column; min-width: 0; }
+.canvas-toolbar { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+#filter { background: var(--bg-2); border: 1px solid var(--line-2); color: var(--text); border-radius: 6px; padding: 5px 10px; width: 240px; }
+.toggle { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; cursor: pointer; }
+/* display:flex beats the hidden attribute, so say so explicitly. */
+.toggle[hidden] { display: none; }
+.legend { margin-left: auto; display: flex; gap: 14px; color: var(--muted); font-size: 12px; }
+.legend .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.sw.state { border: 1.5px dashed var(--state); }
+.sw.real { border: 1.5px solid var(--real); background: color-mix(in srgb, var(--real) 20%, transparent); }
+.sw.modelled { border: 1.5px solid var(--modelled); }
+
+.canvas { position: relative; flex: 1; overflow: auto; background:
+  radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--line) 70%, transparent) 1px, transparent 0) 0 0 / 22px 22px; }
+#graph { display: block; }
+.empty { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px; color: var(--muted); }
+.empty h2 { color: var(--text); margin: 0 0 6px; font-size: 18px; }
+.empty pre { text-align: left; background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; color: var(--text); font-size: 12.5px; max-width: 560px; overflow: auto; }
+.empty[hidden] { display: none; }
+
+/* graph */
+.edge { fill: none; stroke: var(--line-2); stroke-width: 1.4; }
+.node { cursor: pointer; }
+.node rect.card { fill: var(--panel); stroke: var(--line-2); stroke-width: 1.2; }
+.node.state rect.card { stroke-dasharray: 5 3; stroke: var(--state); }
+.node.real rect.card { stroke: var(--real); }
+.node.modelled rect.card { stroke: var(--modelled); }
+.node:hover rect.card { stroke: var(--accent); }
+.node.selected rect.card { stroke: var(--accent); stroke-width: 2.2; stroke-dasharray: none; }
+.node .badge { font: 600 10.5px var(--mono); }
+.node .nm { fill: var(--text); font-weight: 600; font-size: 13px; }
+.node .ty { fill: var(--muted); font-size: 11.5px; }
+.node.dim { opacity: .25; }
+.node.enter { animation: pop .5s ease-out; }
+.node.flash rect.card { animation: flash 1.2s ease-out; }
+.node.leaving { transition: opacity .4s; opacity: 0; }
+@keyframes pop { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+@keyframes flash { 0% { stroke: var(--accent); stroke-width: 3; } 100% { } }
+.node { transform-box: fill-box; transform-origin: center; }
+
+/* side panel */
+.side { border-left: 1px solid var(--line); background: var(--bg-2); display: flex; flex-direction: column; min-height: 0; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tab { flex: 1; border: 0; background: transparent; padding: 10px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+.panel { display: none; flex: 1; min-height: 0; overflow: auto; }
+.panel.active { display: flex; flex-direction: column; }
+.feed-tools { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.feed { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; font-size: 12.5px; }
+.feed li { display: grid; grid-template-columns: 62px 58px 1fr; gap: 8px; padding: 6px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); align-items: baseline; }
+.feed li[hidden] { display: none; }
+.feed li.new { animation: fadein .6s ease-out; }
+@keyframes fadein { from { background: color-mix(in srgb, var(--accent) 18%, transparent); } to { background: transparent; } }
+.feed time { color: var(--muted); font-family: var(--mono); font-size: 11.5px; }
+.verb { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 4px; text-align: center; }
+.verb.create { background: color-mix(in srgb, var(--good) 20%, transparent); color: var(--good); }
+.verb.update { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+.verb.delete { background: color-mix(in srgb, var(--bad) 20%, transparent); color: var(--bad); }
+.verb.call { background: color-mix(in srgb, var(--state) 18%, transparent); color: var(--muted); }
+.verb.start, .verb.end { background: color-mix(in srgb, var(--state) 18%, transparent); color: var(--text); }
+.verb.reset { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
+.feed .what { min-width: 0; overflow-wrap: anywhere; }
+.feed .what .t { color: var(--muted); }
+.feed .what .note { display: block; color: var(--warn); font-size: 11.5px; }
+.feed .what .note.quiet { color: var(--muted); }
+.feed .what .path { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+.feed .what .by { font: inherit; font-size: 11.5px; padding: 0 2px; border: 0; background: none; color: inherit; text-decoration: underline dotted; cursor: pointer; }
+.code-ok { color: var(--good); } .code-err { color: var(--bad); }
+
+#inspect { padding: 16px; }
+#inspect h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+.i-type { color: var(--muted); font-family: var(--mono); font-size: 12px; margin-top: 2px; overflow-wrap: anywhere; }
+.i-meta { display: grid; grid-template-columns: 90px 1fr; gap: 4px 10px; margin: 14px 0; font-size: 12.5px; }
+.i-meta dt { color: var(--muted); }
+.i-meta dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; }
+.i-json-head { gap: 12px; display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+.json { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 12px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.json .k { color: #79c0ff; } .json .s { color: #a5d6ff; } .json .n { color: #ffa657; } .json .b { color: #d2a8ff; }
+@media (prefers-color-scheme: light) { .json .k { color: #0550ae; } .json .s { color: #0a3069; } .json .n { color: #953800; } .json .b { color: #8250df; } }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; grid-template-rows: 1fr 45%; }
+  .side { border-left: 0; border-top: 1px solid var(--line); }
+  .legend { display: none; }
+  /* The header is a single 56px row on a desktop. At phone width that row
+     cannot hold the brand, the cloud picker and the status, and the status
+     -- which is where the resource counts and Reset live -- was simply
+     pushed off the right edge where nothing suggested it existed. So it
+     wraps instead, and the decorative parts go. */
+  .top { height: auto; flex-wrap: wrap; gap: 8px 14px; padding: 8px 12px; }
+  .brand .tag { display: none; }
+  .status { font-size: 12px; }
+}
+@media (max-width: 620px) {
+  /* The clouds that are not built yet are not worth a third of the header. */
+  .cloud:disabled { display: none; }
+}
+
+/* Blob list in the inspector */
+.blob-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line, #21262d);
+  font-size: 12px;
+}
+.blob-row:last-child { border-bottom: 0; }
+.blob-row a { color: var(--accent, #58a6ff); text-decoration: none; overflow-wrap: anywhere; }
+.blob-row a:hover { text-decoration: underline; }
+.blob-size { color: var(--muted, #8b949e); white-space: nowrap; }
+
+/* Secrets, in the inspector. Names are shown; a value only appears when the
+   reveal button is pressed, and goes away again when the panel is redrawn. */
+.secret-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line, #21262d);
+  font-size: 12px;
+}
+.secret-row:last-child { border-bottom: 0; }
+.secret-name { overflow-wrap: anywhere; }
+.secret-name-cell { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+
+/* A vault holds three kinds of thing under one list, so each row says which.
+   The colours only distinguish; nothing is encoded in them that the text does
+   not also say, which is the rule for every badge here. */
+.kv-kind {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid currentColor;
+  opacity: 0.75;
+  flex: 0 0 auto;
+}
+.kv-kind-secret { color: #d29922; }
+.kv-kind-key { color: #58a6ff; }
+.kv-kind-certificate { color: #3fb950; }
+.secret-meta { color: var(--muted, #8b949e); white-space: nowrap; }
+.secret-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--accent, #58a6ff);
+  overflow-wrap: anywhere;
+}
+.secret-deleted { color: var(--muted, #8b949e); text-decoration: line-through; }
+
+/* A role assignment: dashed, because it is permission, not containment. */
+.link-identity {
+  fill: none;
+  stroke: #bc8cff;
+  stroke-opacity: 0.55;
+  stroke-width: 1.4;
+  stroke-dasharray: 5 4;
+  pointer-events: stroke;
+}
+.link-identity:hover { stroke-opacity: 0.95; }
+
+/* Export buttons, beside the canvas controls. */
+.exports { display: flex; gap: 4px; }
+
+/* The apply timeline, pinned under the canvas. Hidden until there is at
+   least one run to replay. */
+.timeline { border-top: 1px solid var(--line); background: var(--bg-2); padding: 8px 16px 10px; }
+.timeline[hidden] { display: none; }
+.timeline.replaying { border-top-color: var(--accent); }
+.tl-row { display: flex; align-items: center; gap: 10px; }
+#tl-run { background: var(--bg); border: 1px solid var(--line-2); color: var(--text);
+  border-radius: 6px; padding: 4px 8px; max-width: 320px; font: inherit; font-size: 13px; }
+.tl-transport { display: flex; gap: 2px; }
+.tl-transport .btn { min-width: 30px; }
+#tl-scrub { flex: 1; min-width: 80px; accent-color: var(--accent); }
+.tl-call { font-family: var(--mono); font-size: 11.5px; margin-top: 6px; min-height: 1.2em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small { font-size: 12px; }
+
+/* The resource the current step touched. */
+.node.current rect.card { stroke: var(--accent); stroke-width: 2.4; stroke-dasharray: none; }
+
+@media (max-width: 900px) {
+  .tl-row { flex-wrap: wrap; }
+  #tl-run { max-width: 100%; flex: 1 1 100%; }
+}
+
+/* View switcher, beside the filter. */
+.views { display: flex; gap: 2px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px; }
+.view { border: 0; background: transparent; padding: 4px 11px; border-radius: 6px; cursor: pointer; color: var(--muted); font-size: 13px; }
+.view.active { background: var(--panel); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
+
+/* Network view: VNets as containers, subnets inside them. */
+.net-box { fill: color-mix(in srgb, var(--panel) 70%, transparent); stroke: var(--line-2); stroke-width: 1.2; }
+.net-vnet.selected .net-box { stroke: var(--accent); stroke-width: 2.2; }
+.net-vnet.dim { opacity: .25; }
+.net-title { fill: var(--text); font-weight: 650; font-size: 14px; }
+.net-sub { fill: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+.net-subnet { cursor: pointer; }
+.net-sub-box { fill: var(--bg-2); stroke: var(--line); stroke-width: 1; }
+.net-subnet:hover .net-sub-box { stroke: var(--accent); }
+.net-subnet.selected .net-sub-box { stroke: var(--accent); stroke-width: 2; }
+.net-sub-name { fill: var(--text); font-weight: 600; font-size: 12.5px; }
+.net-cidr { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.net-chip rect { fill: color-mix(in srgb, var(--warn) 16%, transparent); stroke: var(--warn); stroke-opacity: .5; }
+.net-chip text { fill: var(--warn); font-size: 10.5px; font-family: var(--mono); }
+
+/* Virtual machines inside a subnet. A machine a container really runs for
+   is drawn solid; one that is only a record is outlined, which is the same
+   distinction the topology view's "real" badge makes. */
+.net-vm rect { fill: color-mix(in srgb, var(--good) 10%, transparent); stroke: var(--good); stroke-opacity: .45; }
+.net-vm text { fill: var(--good); font-size: 10.5px; font-family: var(--mono); }
+.net-vm.running rect { fill: color-mix(in srgb, var(--good) 26%, transparent); stroke-opacity: .9; }
+.net-vm:hover rect { stroke: var(--accent); }
+.net-vm.selected rect { stroke: var(--accent); stroke-width: 2; }
+.net-chip.rt rect { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-opacity: .5; }
+.net-chip.rt text { fill: var(--accent); }
+.net-chip { cursor: pointer; }
+.net-orphan .card { stroke-dasharray: 5 3; }
+
+/* A peering: two networks joined, not one containing the other. */
+.link-peering { fill: none; stroke: #39c5cf; stroke-opacity: .6; stroke-width: 1.6; stroke-dasharray: 7 4; pointer-events: stroke; }
+.link-peering:hover { stroke-opacity: 1; }
+
+/* Kubernetes view: nested containers, cluster -> namespace -> deployment ->
+   replica set -> pod, with services beside them. */
+.k8s-cluster-box { fill: color-mix(in srgb, var(--panel) 55%, transparent); stroke: #326ce5; stroke-opacity: .55; stroke-width: 1.4; }
+.k8s-cluster.selected .k8s-cluster-box { stroke-opacity: 1; stroke-width: 2.2; }
+.k8s-cluster-title { fill: var(--text); font-weight: 650; font-size: 14px; }
+.k8s-ns-box { fill: color-mix(in srgb, var(--bg) 60%, transparent); stroke: var(--line); stroke-dasharray: 6 4; }
+.k8s-ns-title { fill: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+.k8s-dep-box { fill: color-mix(in srgb, var(--panel) 80%, transparent); stroke: var(--line-2); }
+.k8s-dep { cursor: pointer; }
+.k8s-dep.selected .k8s-dep-box, .k8s-dep:hover .k8s-dep-box { stroke: var(--accent); }
+.k8s-dep-title { fill: var(--text); font-weight: 600; font-size: 12.5px; }
+.k8s-rs-box { fill: transparent; stroke: var(--line); stroke-dasharray: 4 3; }
+.k8s-rs { cursor: pointer; }
+.k8s-rs-title { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.k8s-pod { cursor: pointer; }
+.k8s-pod-box { fill: var(--bg-2); stroke: var(--line-2); }
+.k8s-pod:hover .k8s-pod-box, .k8s-pod.selected .k8s-pod-box { stroke: var(--accent); }
+.k8s-pod-name { fill: var(--text); font-size: 12px; }
+.k8s-phase { fill: var(--muted); }
+.k8s-pod.phase-running .k8s-phase { fill: var(--good); }
+.k8s-pod.phase-pending .k8s-phase { fill: var(--warn); }
+.k8s-pod.phase-failed .k8s-phase { fill: var(--bad); }
+.k8s-svc-box { fill: color-mix(in srgb, var(--warn) 10%, transparent); stroke: #ffa657; stroke-opacity: .6; }
+.k8s-svc { cursor: pointer; }
+.k8s-svc.selected .k8s-svc-box, .k8s-svc:hover .k8s-svc-box { stroke-opacity: 1; }
+.k8s-svc-title { fill: var(--text); font-weight: 600; font-size: 12.5px; }
+.k8s-sel { fill: #ffa657; font-size: 10.5px; font-family: var(--mono); }
+.k8s-node-box { fill: var(--bg-2); stroke: var(--line-2); }
+.k8s-node { cursor: pointer; }
+.k8s-node.selected .k8s-node-box, .k8s-node:hover .k8s-node-box { stroke: var(--accent); }
+.k8s-node-name { fill: var(--text); font-size: 12px; font-weight: 600; }
+.k8s-status, .k8s-meta { fill: var(--muted); font-size: 11px; font-family: var(--mono); }
+.k8s-dep.dim, .k8s-svc.dim, .k8s-pod.dim, .k8s-node.dim { opacity: .25; }
+
+/* A service reaching the pods its selector matches. */
+.link-selector { fill: none; stroke: #ffa657; stroke-opacity: .55; stroke-width: 1.4; pointer-events: stroke; }
+.link-selector:hover { stroke-opacity: 1; }
+
+/* The plan overlay bar, and the marks on the cards it describes. */
+.planbar { display: flex; align-items: center; gap: 10px; padding: 7px 16px; font-size: 13px;
+  border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--accent) 10%, var(--bg-2)); }
+.planbar[hidden] { display: none; }
+.plan-mark { font: 600 11px var(--mono); border: 1px solid var(--accent); color: var(--accent);
+  border-radius: 999px; padding: 1px 8px; }
+.planbar button { margin-left: auto; }
+
+.node.plan-create rect.card { stroke: var(--good); stroke-dasharray: 6 3; }
+.node.plan-update rect.card { stroke: var(--warn); }
+.node.plan-delete rect.card { stroke: var(--bad); }
+.node.plan-replace rect.card { stroke: var(--bad); stroke-dasharray: 6 3; }
+.node.ghost rect.card { fill: color-mix(in srgb, var(--good) 8%, transparent); }
+.node.ghost .nm, .node.ghost .ty { opacity: .8; }
+.plan-badge { font: 700 12px var(--mono); }
+.node.plan-create .plan-badge { fill: var(--good); }
+.node.plan-update .plan-badge { fill: var(--warn); }
+.node.plan-delete .plan-badge, .node.plan-replace .plan-badge { fill: var(--bad); }
+
+/* Reachable by anyone. Warning-coloured rather than error-coloured: a
+   public bucket is often deliberate, and a graph that shouts at every
+   intentional one teaches people to ignore the colour. */
+.exposed rect { fill: color-mix(in srgb, var(--warn) 18%, transparent);
+  stroke: var(--warn); stroke-opacity: .7; }
+.exposed text { fill: var(--warn); font: 700 9px var(--mono); letter-spacing: .3px; }
+
+/* The access panel: one row per action, with the rule that decided. */
+.access-row { padding: 4px 0; border-bottom: 1px solid var(--line); }
+.access-row:last-child { border-bottom: 0; }
+.access-head { display: flex; align-items: baseline; gap: 6px; }
+.access-verdict { font-weight: 700; width: 1em; flex: none; }
+.access-verdict.allow { color: var(--good); }
+.access-verdict.deny { color: var(--bad); }
+.access-verdict.unknown { color: var(--warn); }
+.access-action { font-size: 11px; word-break: break-all; }
+.access-why { padding-left: calc(1em + 6px); }
+
+/* A workspace's or an app's log lines, beside the thing that printed them. */
+.log-row { display: flex; gap: 8px; padding: 1px 0; font-family: var(--mono); font-size: 11px; }
+.log-time { flex: none; }
+.log-msg { white-space: pre-wrap; word-break: break-word; }

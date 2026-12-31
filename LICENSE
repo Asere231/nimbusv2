@@ -1,0 +1,21 @@
+Nimbus
+
+Copyright 2026 Asere231. All rights reserved.
+
+1. No permission is given. Without the prior written permission of the
+   copyright holder nobody may use, copy, modify, distribute, sell or
+   sublicense Nimbus, in whole or in part, as source or as a program. Being
+   able to see or to download it is not permission.
+
+2. Which versions. This is the license of everything in Nimbus that came
+   after the tag v0.30.0. Version 0.30.0, which is that tag, was released
+   under the GNU Affero General Public License, version 3. That copy, and any
+   earlier copy that came with that license, stays under it. Nothing here
+   takes back a right it gave.
+
+3. What others made. The parts listed in THIRD_PARTY_NOTICES.md were made by
+   others. Each stays under its own license or terms, which that file names.
+   Nothing here limits what those give, and Asere231 claims no right in them.
+
+4. No warranty. Nimbus is provided as it is, without warranty of any kind, as
+   far as the law allows.

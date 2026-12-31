@@ -1,0 +1,480 @@
+package aws
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/Asere231/nimbusv2/internal/core"
+	"github.com/Asere231/nimbusv2/internal/engines/k3s"
+)
+
+// EKS: a real Kubernetes cluster behind the AWS API.
+//
+// The cluster itself is the shared k3s engine (internal/engines/k3s), the
+// same one AKS uses — `kubectl get nodes` talks to a real API server in a
+// container, not to anything Nimbus wrote. What is AWS-shaped is only the
+// surface: REST-JSON instead of ARM, an ARN instead of a resource path,
+// and node groups instead of agent pools.
+//
+// Because the engine tags its mirrored pods with the cloud it belongs to,
+// the visualizer's Kubernetes view draws an EKS cluster with no new UI
+// code at all. That was the point of lifting it.
+
+const (
+	typeEKSCluster   = "AWS::EKS::Cluster"
+	typeEKSNodegroup = "AWS::EKS::Nodegroup"
+	typeEKSAddon     = "AWS::EKS::Addon"
+	typeEKSFargate   = "AWS::EKS::FargateProfile"
+)
+
+// eksCluster is the stored shape, which is also most of what
+// DescribeCluster returns.
+type eksCluster struct {
+	Name      string            `json:"name"`
+	Arn       string            `json:"arn"`
+	CreatedAt float64           `json:"createdAt"`
+	Version   string            `json:"version"`
+	Endpoint  string            `json:"endpoint"`
+	RoleArn   string            `json:"roleArn"`
+	Status    string            `json:"status"`
+	Tags      map[string]string `json:"tags,omitempty"`
+
+	ResourcesVpcConfig   eksVpcConfig   `json:"resourcesVpcConfig"`
+	CertificateAuthority eksCertificate `json:"certificateAuthority"`
+	// Identity carries the OIDC issuer, which is what every EKS Terraform
+	// module runs data.tls_certificate against to build an
+	// aws_iam_openid_connect_provider. Absent when Nimbus has no TLS
+	// listener to serve one on -- better than advertising a URL that
+	// refuses. See eks_oidc.go.
+	Identity                *eksIdentity   `json:"identity,omitempty"`
+	KubernetesNetworkConfig map[string]any `json:"kubernetesNetworkConfig,omitempty"`
+	PlatformVersion         string         `json:"platformVersion"`
+
+	// Why the cluster is not ACTIVE, when it is not. The provider shows
+	// this, and a cluster stuck in CREATING with no reason is the worst
+	// thing a local emulator can do to someone's afternoon.
+	Health map[string]any `json:"health,omitempty"`
+
+	// AccessConfig says whether access entries decide who reaches the
+	// cluster. Absent means CONFIG_MAP, the EKS API's default -- and what
+	// the aws provider gets, since it sends no accessConfig at all when
+	// the block is left out (measured against 5.100.0). See eks_access.go.
+	AccessConfig *eksAccessConfig `json:"accessConfig,omitempty"`
+
+	Logging            eksLogging        `json:"logging"`
+	EncryptionConfig   []eksEncryption   `json:"encryptionConfig,omitempty"`
+	UpgradePolicy      *eksUpgradePolicy `json:"upgradePolicy,omitempty"`
+	DeletionProtection bool              `json:"deletionProtection"`
+	// WithoutAddons is bootstrapSelfManagedAddons false.
+	WithoutAddons bool `json:"nimbusWithoutAddons,omitempty"`
+	// ServerNode is what the cluster's own node is called (eks_nodes.go).
+	ServerNode *nodeIdentity `json:"nimbusServerNode,omitempty"`
+	Updates    []eksUpdate   `json:"nimbusUpdates,omitempty"`
+
+	// CreatorArn is who called CreateCluster. Not part of the Cluster
+	// shape -- public() strips it -- but it is what the bootstrap
+	// administrator rule needs, and it has to survive a restart.
+	CreatorArn string `json:"nimbusCreatorArn,omitempty"`
+}
+
+// public is the cluster as the API returns it: no creator, and the
+// authentication mode spelled out even when it was left to default.
+func (c eksCluster) public() eksCluster {
+	c.CreatorArn, c.WithoutAddons, c.Updates, c.ServerNode = "", false, nil, nil
+	if len(c.Logging.ClusterLogging) == 0 {
+		c.Logging, _ = eksLogging{}.with(eksLogging{})
+	}
+	cfg := eksAccessConfig{AuthenticationMode: c.mode()}
+	if c.AccessConfig != nil {
+		cfg.BootstrapClusterCreatorAdminPermissions = c.AccessConfig.BootstrapClusterCreatorAdminPermissions
+	}
+	c.AccessConfig = &cfg
+	return c
+}
+
+type eksVpcConfig struct {
+	SubnetIds              []string `json:"subnetIds"`
+	SecurityGroupIds       []string `json:"securityGroupIds,omitempty"`
+	VpcId                  string   `json:"vpcId,omitempty"`
+	EndpointPublicAccess   bool     `json:"endpointPublicAccess"`
+	EndpointPrivateAccess  bool     `json:"endpointPrivateAccess"`
+	PublicAccessCidrs      []string `json:"publicAccessCidrs,omitempty"`
+	ClusterSecurityGroupId string   `json:"clusterSecurityGroupId,omitempty"`
+}
+
+type eksCertificate struct {
+	Data string `json:"data"`
+}
+
+func (s *Server) eksClusterARN(name string) string {
+	return arn("eks", s.cfg.Region, s.cfg.AccountID, "cluster/"+name)
+}
+
+func (s *Server) eksNodegroupARN(cluster, name string) string {
+	return arn("eks", s.cfg.Region, s.cfg.AccountID, "nodegroup/"+cluster+"/"+name)
+}
+
+// serveEKS routes on the path, which for once actually says what is
+// wanted: /clusters, /clusters/{name}, /clusters/{name}/node-groups/{ng}.
+func (s *Server) serveEKS(w http.ResponseWriter, r *http.Request) string {
+	parts := eksPathParts(r)
+	var aerr *apiError
+	handled := false
+	if aerr, handled = s.serveAccessEntries(w, r, parts); handled {
+		if aerr != nil {
+			writeJSONError(w, aerr)
+			return "eks " + r.Method + " " + r.URL.Path + ": " + aerr.Code
+		}
+		return ""
+	}
+
+	switch {
+	case len(parts) == 1 && parts[0] == "clusters" && r.Method == http.MethodPost:
+		aerr = s.createEKSCluster(w, r)
+	case len(parts) == 1 && parts[0] == "clusters" && r.Method == http.MethodGet:
+		aerr = s.listEKSClusters(w)
+	case len(parts) == 2 && parts[0] == "clusters" && r.Method == http.MethodGet:
+		aerr = s.describeEKSCluster(w, parts[1])
+	case len(parts) == 2 && parts[0] == "clusters" && r.Method == http.MethodDelete:
+		aerr = s.deleteEKSCluster(w, parts[1])
+	case len(parts) == 3 && parts[0] == "clusters" && parts[2] == "update-config" && r.Method == http.MethodPost:
+		aerr = s.updateEKSClusterConfig(w, r, parts[1])
+
+	case len(parts) == 3 && parts[0] == "clusters" && parts[2] == "node-groups" && r.Method == http.MethodPost:
+		aerr = s.createNodegroup(w, r, parts[1])
+	case len(parts) == 3 && parts[0] == "clusters" && parts[2] == "node-groups" && r.Method == http.MethodGet:
+		aerr = s.listNodegroups(w, parts[1])
+	case len(parts) == 4 && parts[0] == "clusters" && parts[2] == "node-groups" && r.Method == http.MethodGet:
+		aerr = s.describeNodegroup(w, parts[1], parts[3])
+	case len(parts) == 4 && parts[0] == "clusters" && parts[2] == "node-groups" && r.Method == http.MethodDelete:
+		aerr = s.deleteNodegroup(w, parts[1], parts[3])
+	case len(parts) == 5 && parts[0] == "clusters" && parts[2] == "node-groups" && parts[4] == "update-config" && r.Method == http.MethodPost:
+		aerr = s.updateNodegroupConfig(w, r, parts[1], parts[3])
+
+	case len(parts) == 3 && parts[0] == "clusters" && parts[2] == "updates" && r.Method == http.MethodGet:
+		aerr = s.listEKSUpdates(w, r, parts[1])
+	case len(parts) == 4 && parts[0] == "clusters" && parts[2] == "updates" && r.Method == http.MethodGet:
+		aerr = s.describeEKSUpdate(w, r, parts[1], parts[3])
+	case len(parts) == 2 && parts[0] == "tags":
+		aerr = s.eksTags(w, r, parts[1])
+
+	case len(parts) == 2 && parts[0] == "addons" && parts[1] == "supported-versions" && r.Method == http.MethodGet:
+		aerr = s.describeAddonVersions(w, r)
+	case len(parts) == 2 && parts[0] == "addons" && parts[1] == "configuration-schemas" && r.Method == http.MethodGet:
+		aerr = s.describeAddonConfiguration(w, r)
+	case len(parts) >= 3 && parts[0] == "clusters" && parts[2] == "addons":
+		aerr = s.serveAddons(w, r, parts)
+	case len(parts) >= 3 && parts[0] == "clusters" && parts[2] == "fargate-profiles":
+		aerr = s.serveFargateProfiles(w, r, parts)
+
+	default:
+		aerr = &apiError{Status: 404, Code: "ResourceNotFoundException",
+			Message: fmt.Sprintf("Nimbus does not implement %s %s for EKS yet", r.Method, r.URL.Path)}
+	}
+
+	if aerr != nil {
+		writeJSONError(w, aerr)
+		return "eks " + r.Method + " " + r.URL.Path + ": " + aerr.Code
+	}
+	return ""
+}
+
+// --- clusters -------------------------------------------------------------
+
+func (s *Server) loadEKSCluster(name string) (*eksCluster, *apiError) {
+	res, err := s.store.Get(s.eksClusterARN(name))
+	if err != nil || res.Type != typeEKSCluster {
+		return nil, notFoundJSON("cluster", name)
+	}
+	var c eksCluster
+	if err := json.Unmarshal(res.Body, &c); err != nil {
+		return nil, &apiError{Status: 500, Code: "ServerException", Message: err.Error()}
+	}
+	return &c, nil
+}
+
+// setEKSClusterFields changes named fields of a cluster under the store's
+// lock, leaving every other field as it is.
+//
+// The three outcome writes -- provisioning failed, provisioning succeeded,
+// and the delete -- used to load the cluster, set two or three fields and
+// hand the WHOLE struct back to saveEKSCluster. That is the get-then-put
+// this project has a rule about, and it was latent only for as long as
+// nothing else wrote a cluster body: UpdateClusterConfig (2026-12-09) was
+// the first thing that did, and the provisioner restored the old
+// authentication mode after the call had answered Successful. Caught by
+// CI's -race leg, whose slowdown widens the window.
+//
+// saveEKSCluster is still right for the CREATE, which writes the whole
+// resource because it is making it. Everything after that changes fields.
+func (s *Server) setEKSClusterFields(id string, fields map[string]any) {
+	// A failure here is not actionable: the caller is a background
+	// goroutine recording an outcome, and the store's own error path has
+	// already said what went wrong.
+	_ = s.store.Update(id, func(body map[string]any) error {
+		if body["status"] == eksDeleting {
+			return errEKSDeleting // a start that ended too late
+		}
+		for k, v := range fields {
+			body[k] = v
+		}
+		return nil
+	})
+}
+
+func (s *Server) saveEKSCluster(c *eksCluster) *apiError {
+	body, err := json.Marshal(c)
+	if err != nil {
+		return &apiError{Status: 500, Code: "ServerException", Message: err.Error()}
+	}
+	s.store.Put(&core.Resource{
+		Cloud: "aws", ID: c.Arn, Type: typeEKSCluster, Name: c.Name,
+		ParentID: s.accountARN(), Location: s.cfg.Region, Backing: "real", Body: body,
+	})
+	return nil
+}
+
+func (s *Server) createEKSCluster(w http.ResponseWriter, r *http.Request) *apiError {
+	var req struct {
+		Name             string            `json:"name"`
+		Version          string            `json:"version"`
+		RoleArn          string            `json:"roleArn"`
+		Tags             map[string]string `json:"tags"`
+		AccessConfig     *eksAccessConfig  `json:"accessConfig"`
+		BootstrapAddons  *bool             `json:"bootstrapSelfManagedAddons"`
+		EncryptionConfig []eksEncryption   `json:"encryptionConfig"`
+		eksClusterSettings
+	}
+	if aerr := readEKS(r, &req, refusedOfClusters); aerr != nil {
+		return aerr
+	}
+	if req.Name == "" {
+		return &apiError{Status: 400, Code: "InvalidParameterException", Message: "name is required"}
+	}
+	if req.AccessConfig != nil {
+		switch req.AccessConfig.AuthenticationMode {
+		case "", authModeAPI, authModeBoth, authModeConfigMap:
+		default:
+			return &apiError{Status: 400, Code: "InvalidParameterException",
+				Message: "accessConfig.authenticationMode must be one of API, API_AND_CONFIG_MAP, CONFIG_MAP"}
+		}
+	}
+	if s.store.Exists(s.eksClusterARN(req.Name)) {
+		return &apiError{Status: 409, Code: "ResourceInUseException",
+			Message: "Cluster already exists with name: " + req.Name}
+	}
+
+	c := &eksCluster{
+		Name:               req.Name,
+		Arn:                s.eksClusterARN(req.Name),
+		CreatedAt:          epoch(),
+		Version:            orDefault(req.Version, s.k3s.Version()),
+		RoleArn:            req.RoleArn,
+		Status:             "CREATING",
+		Tags:               req.Tags,
+		ResourcesVpcConfig: eksVpcConfig{EndpointPublicAccess: true, PublicAccessCidrs: []string{"0.0.0.0/0"}},
+		PlatformVersion:    "eks.1",
+		AccessConfig:       req.AccessConfig,
+		// The same resolver IAM uses, so the creator here is the
+		// principal --enforce-iam judged the CreateCluster call as.
+		CreatorArn: s.resolveCaller(r, "eks").ID,
+	}
+	if issuer := s.IssuerURL(req.Name); issuer != "" {
+		c.Identity = &eksIdentity{OIDC: eksOIDC{Issuer: issuer}}
+	}
+	c.WithoutAddons = req.BootstrapAddons != nil && !*req.BootstrapAddons
+	if aerr := checkEncryption(req.EncryptionConfig); aerr != nil {
+		return aerr
+	}
+	c.EncryptionConfig = req.EncryptionConfig
+	cidr, aerr := serviceCIDR(req.Network.ServiceIpv4Cidr, req.Network.IPFamily)
+	if aerr != nil {
+		return aerr
+	}
+	c.KubernetesNetworkConfig = map[string]any{"serviceIpv4Cidr": cidr, "ipFamily": "ipv4"}
+	c.UpgradePolicy = &eksUpgradePolicy{SupportType: "EXTENDED"}
+	if _, aerr := req.eksClusterSettings.apply(c); aerr != nil {
+		return aerr
+	}
+	// The cluster's own two webhooks: who a token belongs to, and what an
+	// access entry lets it do. Per cluster, because nothing in a token or
+	// a SubjectAccessReview says which cluster is asking (eks_auth.go).
+	// Written HERE rather than in the background start, so no goroutine
+	// writes into the data directory after the request has been answered.
+	if err := s.writeAccessWebhooks(c.Name); err != nil {
+		return &apiError{Status: 500, Code: "ServerException",
+			Message: "writing the cluster's webhook configuration: " + err.Error()}
+	}
+	c.ServerNode = s.serverNodeIdentity(c)
+	if aerr := s.saveEKSCluster(c); aerr != nil {
+		return aerr
+	}
+	s.bootstrapCreator(c)
+
+	// Starting a cluster takes a minute or two, and the provider polls
+	// DescribeCluster until it reports ACTIVE -- so answer now and finish
+	// in the background, as the ARM side does with its Provision hook.
+	s.background(func() { s.provisionEKSCluster(c.Name) })
+
+	writeJSON(w, 200, map[string]any{"cluster": c.public()})
+	return nil
+}
+
+// background runs work that outlives the request it came from.
+func (s *Server) background(work func()) {
+	s.starts.Add(1)
+	go func() {
+		defer s.starts.Done()
+		work()
+	}()
+}
+
+// waitForStarts waits for all background work to finish.
+//
+// It exists for tests. A start's last act is a save, and Store.Put makes the
+// new status visible BEFORE it writes state.json -- so a test that polls for
+// FAILED or ACTIVE can see it while that write is still queued, and then
+// return with the write landing in its deleted temp directory. Waiting for
+// the goroutine itself is the only signal that covers the write.
+func (s *Server) waitForStarts() { s.starts.Wait() }
+
+// provisionEKSCluster starts the k3s container and moves the cluster to
+// ACTIVE, or to FAILED with the reason attached.
+func (s *Server) provisionEKSCluster(name string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+
+	fail := func(reason string) {
+		// One Update, so the state and its reason are visible together --
+		// the same rule Azure's failProvision needed, where a poller could
+		// read Failed with no error recorded.
+		s.setEKSClusterFields(s.eksClusterARN(name), map[string]any{
+			"status": "FAILED",
+			"health": map[string]any{"issues": []any{map[string]any{
+				"code": "ConfigurationConflict", "message": reason,
+			}}},
+		})
+	}
+
+	c, aerr := s.loadEKSCluster(name)
+	if aerr != nil {
+		return
+	}
+	cl, err := s.k3s.NewCluster(c.Arn, name)
+	if err != nil {
+		fail(err.Error())
+		return
+	}
+	// After registering, so that a delete either finds the cluster there to
+	// unregister or is seen here.
+	if c, aerr = s.loadEKSCluster(name); aerr != nil || c.Status == eksDeleting {
+		s.k3s.Remove(s.eksClusterARN(name))
+		return
+	}
+	// The cluster's own OIDC issuer, which only this cluster knows. See
+	// eks_irsa.go for what the arguments do and why the issuer is the one
+	// that cannot be engine-level.
+	cl.ServerArgs = s.irsaClusterArgs(name)
+	// The webhook files were written by the create handler; see
+	// writeAccessWebhooks for why not here.
+	cl.ServerArgs = append(cl.ServerArgs, accessWebhookArgs(name)...)
+	cl.ServerArgs = append(cl.ServerArgs, c.networkArgs()...)
+	if n := c.ServerNode; n != nil {
+		cl.Hostname = n.PrivateDNS
+		cl.ServerArgs = append(cl.ServerArgs, n.kubeletArg())
+	}
+	if err := s.k3s.Start(ctx, cl); err != nil {
+		s.k3s.Remove(c.Arn)
+		fail(err.Error())
+		return
+	}
+
+	// Re-read: the cluster may have been deleted while it was starting.
+	c, aerr = s.loadEKSCluster(name)
+	if aerr != nil {
+		s.k3s.Stop(ctx, cl)
+		return
+	}
+	// The pod identity webhook, registered now rather than at start
+	// because a MutatingWebhookConfiguration is an object in the cluster
+	// and there is no cluster to put it in until this point. A failure
+	// here does NOT fail the cluster: without the webhook, IRSA still
+	// works for a pod spec that declares its own token volume, so losing
+	// the convenience is not worth losing the cluster.
+	if err := s.registerPodIdentityWebhook(ctx, cl, name); err != nil {
+		s.bus.Publish(core.Event{
+			Kind: "request", Action: "call", Cloud: "aws",
+			Method: "POST", Path: "/apis/admissionregistration.k8s.io/v1/mutatingwebhookconfigurations",
+			Status: 500, Note: err.Error(),
+		})
+	}
+
+	if c.WithoutAddons {
+		if err := s.removeAddonSoftware(ctx, cl, eksAddons["coredns"]); err != nil {
+			fail(err.Error())
+			return
+		}
+	}
+
+	s.setEKSClusterFields(c.Arn, map[string]any{
+		"status":               "ACTIVE",
+		"endpoint":             fmt.Sprintf("https://127.0.0.1:%d", cl.Port),
+		"certificateAuthority": map[string]any{"data": base64.StdEncoding.EncodeToString(cl.CA)},
+	})
+}
+
+func (s *Server) describeEKSCluster(w http.ResponseWriter, name string) *apiError {
+	c, aerr := s.loadEKSCluster(name)
+	if aerr != nil {
+		return aerr
+	}
+	writeJSON(w, 200, map[string]any{"cluster": c.public()})
+	return nil
+}
+
+func (s *Server) listEKSClusters(w http.ResponseWriter) *apiError {
+	names := []string{}
+	for _, res := range s.store.List(func(r *core.Resource) bool { return r.Type == typeEKSCluster }) {
+		names = append(names, res.Name)
+	}
+	writeJSON(w, 200, map[string]any{"clusters": names})
+	return nil
+}
+
+// epoch is the fractional Unix seconds AWS timestamps use in JSON.
+func epoch() float64 {
+	return float64(time.Now().UnixMilli()) / 1000
+}
+
+func orDefault(v, fallback string) string {
+	if v == "" {
+		return fallback
+	}
+	return v
+}
+
+func orZero(v, fallback int) int {
+	if v == 0 {
+		return fallback
+	}
+	return v
+}
+
+// eksClusters returns every cluster the engine should still be running,
+// for the shutdown path.
+func (s *Server) eksClusters() []*k3s.Cluster { return s.k3s.All() }
+
+// eksIdentity is the cluster's OIDC identity, nested exactly as the API
+// nests it: the provider reads identity[0].oidc[0].issuer, so a flatter
+// shape would read as absent.
+type eksIdentity struct {
+	OIDC eksOIDC `json:"oidc"`
+}
+
+type eksOIDC struct {
+	Issuer string `json:"issuer"`
+}

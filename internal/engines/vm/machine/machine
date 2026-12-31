@@ -1,0 +1,115 @@
+#!/bin/sh
+# Boots the machine, and is there until it is off. What it is told is in the
+# environment, packed as in cloudinit.go. The disk is in this container, over the
+# system's image, which no machine changes.
+unpack() {
+  case "$1" in
+    gz:*) printf '%s' "${1#gz:}" | base64 -d | gunzip -c > "$2" ;;
+    *) printf '%s' "$1" | base64 -d > "$2" ;;
+  esac
+}
+run=/run/machine seed=/run/machine/seed
+rm -rf $run; mkdir -p $seed /machine && cd /machine || exit 1
+
+# The network of its cloud first: the address it gets is the one the machine has.
+n=0
+while [ -n "$NIMBUS_AWAIT_ROUTE" ] && [ $n -lt 20 ] && grep -q "$NIMBUS_DOCKERS_ROUTE" /proc/net/route; do sleep 1; n=$((n+1)); done
+ip=$(ip -4 addr show dev eth0 | awk '/inet .*\/32 / {sub("/.*","",$2); print $2; exit}')
+own=$(ip -4 addr show dev eth0 | awk '/inet / {sub("/.*","",$2); print $2; exit}')
+gw=$(ip route | awk '/^default via/ {print $3; exit}')
+[ -n "$gw" ] || gw=$(ip route | awk '$2 == "dev" {split($1,a,"[./]"); print a[1]"."a[2]"."a[3]".1"; exit}')
+: "${ip:=$own}"
+echo "$ip" > $run/ip
+
+# The disk that cloud-init looks for, and what Nimbus adds to it.
+unpack "$NIMBUS_SEED_META" $seed/meta-data
+unpack "$NIMBUS_SEED_USER" $seed/user-data
+unpack "$NIMBUS_SEED_HOOK" $seed/vendor-data
+unpack "$NIMBUS_SEED_BOOT" $seed/boot.sh
+unpack "$NIMBUS_SEED_LOGINS" $seed/logins
+unpack "$NIMBUS_SEED_LOGINS_SH" $seed/logins.sh
+unpack "$NIMBUS_SEED_ENV" $seed/environment
+[ -z "$NIMBUS_SEED_DISKS" ] || { unpack "$NIMBUS_SEED_DISKS" $seed/disks.sh; cp /disks/table $seed/disks; }
+[ -f key ] || ssh-keygen -q -t ed25519 -N '' -C 'nimbus ssh' -f key
+cp key.pub $seed/key.pub
+[ -f /etc/nimbus/nimbus-ca.pem ] && cp /etc/nimbus/nimbus-ca.pem $seed/ca.crt
+# The names Docker gave it, but for its own and those of IPv6, which it has not.
+awk -v own="$(hostname)" '$0 == "# nimbus names {" {ours=1} $0 == "# nimbus names }" {ours=0} !ours && $1 ~ /^[0-9.]+$/ && $1 !~ /^127/ && $2 != own' /etc/hosts > $seed/hosts
+# Those of its cloud's network, which Nimbus changes while it runs. The other file is
+# how the machine knows that these are newer than what it has.
+awk '$0 == "# nimbus names }" {ours=0} ours; $0 == "# nimbus names {" {ours=1}' /etc/hosts > $seed/names
+cat /proc/sys/kernel/random/uuid > $seed/started
+[ -z "$NIMBUS_METADATA_NAME" ] || echo "169.254.169.254 $NIMBUS_METADATA_NAME" >> $seed/hosts
+
+# As large as was asked for, and never smaller than the system on it: that cuts off the
+# end of its file system, and it does not boot.
+if [ ! -f disk ]; then
+  want=${NIMBUS_DISK:-16G}
+  has=$(qemu-img info /system.img | awk -F'[( ]+' '/^virtual size:/ {printf "%d", $5/1073741824}')
+  [ "${want%G}" -gt "${has:-0}" ] && size=$want || size=
+  qemu-img create -q -f qcow2 -b /system.img -F qcow2 disk $size || exit 1
+fi
+
+# Instance metadata, at the address it has in a cloud.
+[ -z "$NIMBUS_METADATA_PORT" ] || nc -lk -s 127.0.0.1 -p 80 -e nc host.docker.internal "$NIMBUS_METADATA_PORT" &
+
+# passt has the machine on this container's own network, by ordinary sockets, so
+# that what filters a container filters it. Each port is a socket that is open,
+# which is why they are not all there.
+set -- -q -s $run/net -a "$ip" -n 32 -g "$gw" --map-host-loopback 169.254.169.254 -D 169.254.169.253 --dns-forward 169.254.169.253 \
+  --dns-host "$(awk '/^nameserver/ {print $2; exit}' /etc/resolv.conf)" -t "$ip/$NIMBUS_PORTS" -u "$ip/$NIMBUS_PORTS"
+/usr/local/lib/passt/passt "$@" 2> $run/passt.log || { cat $run/passt.log; echo "nimbus: the machine has no network"; exit 1; }
+
+# The size, from this container's limits; 512 MiB of them are QEMU's own.
+free=$(awk '/^MemTotal/ {print int($2/1024*3/4)}' /proc/meminfo)
+memory=$(cat /sys/fs/cgroup/memory.max 2>/dev/null || cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+case "$memory" in ''|max) memory=2048 ;; *) memory=$((memory/1048576-512)) ;; esac
+[ "$memory" -le "$free" ] || memory=$free
+cpus=$(awk '$1 != "max" {n=int(($1+$2-1)/$2); print n<1 ? 1 : n}' /sys/fs/cgroup/cpu.max 2>/dev/null)
+[ "${cpus:=2}" -le "$(nproc)" ] || cpus=$(nproc)
+
+# Its other disks, where more can be plugged in: on a controller of their own, or each
+# in a slot of its own.
+set -- -device virtio-scsi-pci,id=data
+n=0
+while [ "$NIMBUS_DISK_BUS" = virtio ] && [ $n -lt 26 ]; do
+  set -- "$@" -device pcie-root-port,id=p$n,chassis=$((n+1)),addr=$((10+n/8)).$((n%8)),multifunction=on,io-reserve=0
+  n=$((n+1))
+done
+n=0
+[ ! -f /disks/table ] || while read -r key gb how links; do
+  [ -n "$key" ] || continue
+  [ "$how" = ro ] && ro=on || ro=off
+  [ "$NIMBUS_DISK_BUS" = virtio ] && on=virtio-blk-pci,bus=p$n || on=scsi-hd,bus=data.0
+  n=$((n+1))
+  set -- "$@" -drive "file=/disks/$key.qcow2,if=none,id=$key,format=qcow2,discard=unmap,readonly=$ro" -device "$on,drive=$key,id=d$key,serial=$key"
+done < /disks/table
+
+mkfifo $run/monitor.in $run/monitor.out
+[ -c /dev/kvm ] && how="with this computer's own virtualization (KVM)" || how="emulated, which is slow: there is no /dev/kvm"
+echo "nimbus: a virtual machine with $cpus CPUs and $memory MiB, $how"
+# It is nobody once it has what it needs, and may start no other program.
+# Nobody sees its screen, but without a graphics card Debian 13 starts again and
+# again, before its kernel says a word. In a slot of its own, or the network card of a
+# machine that was made without one would get another name. An arm64 machine has no
+# such card, and boots by UEFI, which QEMU brings.
+arch=$(uname -m)
+case "$arch" in
+  aarch64) set -- -machine virt,gic-version=max -bios /usr/share/qemu/edk2-aarch64-code.fd "$@" ;;
+  *) set -- -machine q35 -device VGA,addr=1e "$@" ;;
+esac
+qemu-system-$arch -run-with user=nobody -sandbox on,obsolete=deny,spawn=deny,resourcecontrol=deny -nodefaults -no-user-config -name machine -accel kvm -accel tcg,thread=multi \
+  -cpu max -smp "$cpus" -m "$memory" -display none \
+  -chardev stdio,id=console,signal=off -serial chardev:console \
+  -chardev pipe,id=monitor,path=$run/monitor -mon chardev=monitor \
+  -device virtio-rng-pci \
+  -drive file=disk,if=none,id=root,format=qcow2,discard=unmap -device virtio-blk-pci,drive=root,bootindex=0 \
+  -drive if=virtio,format=raw,readonly=on,file.driver=vvfat,file.dir=$seed,file.label=cidata \
+  "$@" \
+  -netdev stream,id=net,server=off,addr.type=unix,addr.path=$run/net -device virtio-net-pci,netdev=net,romfile= &
+qemu=$!
+# Switched off as by its power button; Docker waits a while before it pulls the plug.
+trap 'echo system_powerdown > $run/monitor.in' TERM INT
+# Not kill -0: it is another user's, whom this one may not signal.
+while [ -d /proc/$qemu ]; do wait $qemu; code=$?; done
+exit $code

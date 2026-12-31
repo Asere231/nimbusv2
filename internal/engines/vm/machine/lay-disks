@@ -1,0 +1,29 @@
+# In a container with the volume of all disks: makes the directory of one machine
+# what $NIMBUS_DISKS says. QEMU opens a
+# disk as root when it starts, a root that may not go past a file's mode, and as
+# nobody when one is plugged in later: so both may.
+case "$NIMBUS_DISKS" in
+  gz:*) table=$(printf '%s' "${NIMBUS_DISKS#gz:}" | base64 -d | gunzip -c) ;;
+  *) table=$(printf '%s' "$NIMBUS_DISKS" | base64 -d) ;;
+esac
+set -e
+at=at/$NIMBUS_AT
+mkdir -p all "$at"
+chmod 700 all
+printf '%s\n' "$table" | while read -r key gb how links; do
+  [ -n "$key" ] || continue
+  file=all/$key.qcow2
+  if [ ! -f "$file" ]; then
+    qemu-img create -q -f qcow2 "$file.new" "${gb}G"
+    chown root:nobody "$file.new"; chmod 660 "$file.new"; mv "$file.new" "$file"
+  fi
+  # One that a machine has open is locked, and is made larger by that machine.
+  has=$(qemu-img info -U --output=json "$file" | awk -F'[:,]' '/"virtual-size"/ {print $2+0; exit}')
+  [ "$has" -ge $((gb*1073741824)) ] || qemu-img resize -q "$file" "${gb}G" 2>/dev/null || true
+  [ -e "$at/$key.qcow2" ] || ln "$file" "$at/$key.qcow2"
+done
+for file in "$at"/*.qcow2; do
+  key=$(basename "$file" .qcow2)
+  printf '%s\n' "$table" | grep -q "^$key " || rm -f "$file"
+done
+printf '%s\n' "$table" > "$at/table.new" && mv "$at/table.new" "$at/table"

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Runs a command in the machine as root, or a shell, by its own SSH server.
+until ip=$(cat /run/machine/ip 2>/dev/null) && nc -w 2 "$ip" 22 </dev/null 2>/dev/null | grep -q ^SSH; do
+  [ $((n=n+1)) -le 90 ] || { echo "nimbus: the machine does not answer; its console is in docker logs" >&2; exit 255; }
+  sleep 1
+done
+line=
+for a in "$@"; do line="$line '$(printf '%s' "$a" | sed "s/'/'\\\\''/g")'"; done
+[ -t 0 ] && t=-t || t=-T
+exec ssh $t -q -i /machine/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=20 "root@$ip" ${line:+"$line"}

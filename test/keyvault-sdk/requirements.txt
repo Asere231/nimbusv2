@@ -1,0 +1,7 @@
+# Pinned so a future run exercises the same wire behaviour this harness was
+# verified against. These live here, not in the main module: CLAUDE.md keeps
+# github.com/Asere231/nimbusv2 stdlib-only, and test harnesses that need SDKs
+# carry their own dependencies.
+azure-keyvault-secrets==4.12.0
+azure-keyvault-keys==4.12.0
+azure-identity==1.27.1

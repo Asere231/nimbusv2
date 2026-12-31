@@ -1,0 +1,5 @@
+#cloud-boothook
+#!/bin/sh
+# What is on it is for root alone: user data may have secrets in it.
+mkdir -p -m 700 /run/nimbus && mount -o ro,nosuid,nodev,uid=0,gid=0,umask=077 LABEL=cidata /run/nimbus && sh /run/nimbus/boot.sh
+umount /run/nimbus 2>/dev/null || true

@@ -1,0 +1,57 @@
+# Two file shares that pods mount, made by claims: one over SMB, which has its
+# key in a secret, and one over NFS, which has owners and modes and no key.
+# Nimbus is the driver, so nothing is installed first.
+#
+#   kubectl --kubeconfig ./kubeconfig apply -f files.yaml
+#   kubectl --kubeconfig ./kubeconfig rollout status deploy/files
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: smb}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: azurefile-csi # one of the classes that AKS has
+  resources: {requests: {storage: 5Gi}}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata: {name: files-nfs}
+provisioner: file.csi.azure.com
+parameters: {protocol: nfs, skuName: Premium_LRS}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: nfs}
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: files-nfs
+  resources: {requests: {storage: 100Gi}} # the least of a premium share
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: files}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: files}}
+  template:
+    metadata: {labels: {app: files}}
+    spec:
+      containers:
+      - name: main
+        image: nginx:alpine
+        # Each pod signs in both shares, and is ready when it reads two names.
+        command: [sh, -c]
+        args:
+        - |
+          for d in smb nfs; do echo here > /$d/$(hostname); done
+          chown 101 /nfs/$(hostname) && chmod 600 /nfs/$(hostname)
+          exec sleep infinity
+        readinessProbe:
+          exec: {command: [sh, -c, '[ $(ls /smb | wc -l) -ge 2 ] && [ $(ls /nfs | wc -l) -ge 2 ]']}
+          periodSeconds: 2
+        volumeMounts:
+        - {name: smb, mountPath: /smb}
+        - {name: nfs, mountPath: /nfs}
+      terminationGracePeriodSeconds: 1
+      volumes:
+      - {name: smb, persistentVolumeClaim: {claimName: smb}}
+      - {name: nfs, persistentVolumeClaim: {claimName: nfs}}

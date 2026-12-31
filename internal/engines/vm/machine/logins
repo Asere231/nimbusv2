@@ -1,0 +1,29 @@
+#!/bin/sh
+# In the machine: who may log in to it becomes who is on stdin, a user and a key on
+# each line. Nimbus runs it at each boot and whenever that changes in the cloud. A
+# key that somebody added in the machine stays, and one that Nimbus gave goes. It
+# fails if anybody's keys are not what they should be: then nobody is let in.
+umask 077
+list=/var/lib/nimbus-logins failed=0
+work=$(mktemp -d) && cat > "$work/new" && touch $list && { cat $list; cut -f1 "$work/new"; } | sort -u > "$work/users" || exit 1
+cut -f1 "$work/new" | sort -u > "$work/list"
+while read -r user <&3; do
+  case "$user" in ''|-*|*[!A-Za-z0-9_.-]*) continue ;; esac
+  if ! id "$user" > /dev/null 2>&1; then
+    grep -qxF -e "$user" "$work/list" || continue # gone, and so are its keys
+    useradd -m -s /bin/bash "$user" || { failed=1; continue; }
+    for g in adm sudo; do usermod -aG $g "$user" 2>/dev/null; done
+    echo "$user ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/90-nimbus-$user"; chmod 440 "/etc/sudoers.d/90-nimbus-$user"
+  fi
+  # As that user, whose directory it is: a link in it leads to nothing that is not
+  # theirs already. Not runuser: it asks for a session, and openSUSE gives none before
+  # cloud-init is done, which waits for this. awk, because it ends a last line that has
+  # no end.
+  awk -F '\t' -v u="$user" '$1 == u {print $2}' "$work/new" | setpriv --reuid "$user" --regid "$(id -g "$user")" --init-groups --reset-env sh -c '
+    umask 077; cd && mkdir -p .ssh && cd .ssh && rm -rf .nimbus-keys && touch authorized_keys &&
+    awk "\$0 == \"# nimbus {\" {ours=1} !ours; \$0 == \"# nimbus }\" {ours=0}" authorized_keys > .nimbus-keys &&
+    { echo "# nimbus {"; cat; echo "# nimbus }"; } >> .nimbus-keys && mv -fT .nimbus-keys authorized_keys' || { echo "the keys of $user could not be changed" >&2; failed=1; echo "$user" >> "$work/list"; }
+done 3< "$work/users"
+sort -u "$work/list" > $list || failed=1
+rm -rf "$work"
+exit $failed

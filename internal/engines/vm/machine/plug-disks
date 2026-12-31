@@ -1,0 +1,56 @@
+# In the container of a machine that runs: what QEMU has becomes what /disks/table
+# says. QEMU is asked for what it has, so this can be done any number of times.
+run=/run/machine
+[ -d /disks ] || { echo "it was made by a Nimbus that had no disks" >&2; exit 3; }
+exec 9> $run/lock && flock 9 || exit 1
+n=0
+ask() { # commands on stdin; what QEMU said goes to $run/said
+  n=$((n+1)) mark=7$$$n tries=0
+  : > $run/said
+  cat $run/monitor.out >> $run/said & reader=$!
+  { cat; echo "print /d $mark"; } > $run/monitor.in
+  until tr -d '\r' < $run/said | grep -q "^$mark"; do
+    tries=$((tries+1)); [ $tries -lt 100 ] || { kill $reader; echo "QEMU does not answer" >&2; exit 1; }
+    sleep 0.1
+  done
+  kill $reader; wait $reader 2>/dev/null
+}
+has() { tr -d '\r' < $run/said | sed -n 's/^\(n[0-9a-f]\{18\}\)[ :].*/\1/p' | sort -u; }
+echo "info block" | ask
+had=$(has)
+for key in $had; do
+  grep -q "^$key " /disks/table || printf 'device_del d%s\n' "$key"
+done > $run/todo
+# The machine lets go of a disk in a moment, and QEMU of the file with it. From one
+# that does not, the disk is taken.
+if [ -s $run/todo ]; then
+  ask < $run/todo
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    sleep 0.5
+    echo "info block" | ask
+    left=$(for key in $(has); do grep -q "^$key " /disks/table || echo "drive_del $key"; done)
+    [ -n "$left" ] || break
+    [ -n "$NIMBUS_DISK_BUS" ] && [ $try -lt 10 ] || { echo "$left" | ask; break; }
+  done
+fi
+echo "info qtree" | ask
+free=$(tr -d '\r' < $run/said | awk '/^ *bus: / {bus=$2} /dev: virtio-blk-pci, id "dn/ {used[bus]=1} END {for (n=0; n<26; n++) if (!(("p" n) in used)) print "p" n}')
+while read -r key gb how links; do
+  [ -n "$key" ] || continue
+  [ "$how" = ro ] && ro=on || ro=off
+  case " $(echo $had) " in
+    *" $key "*) [ $ro = on ] || echo "block_resize $key ${gb}G" ;; # QEMU makes no other larger
+    *) echo "drive_add 0 file=/disks/$key.qcow2,if=none,id=$key,format=qcow2,discard=unmap,readonly=$ro"
+       on=scsi-hd,bus=data.0
+       if [ "$NIMBUS_DISK_BUS" = virtio ]; then
+         set -- $free; on=virtio-blk-pci,bus=${1:-none}; [ $# = 0 ] || shift; free=$*
+       fi
+       echo "device_add $on,drive=$key,id=d$key,serial=$key" ;;
+  esac
+done < /disks/table > $run/todo
+[ ! -s $run/todo ] || ask < $run/todo
+cp $run/said $run/plugged
+echo "info block" | ask
+! tr -d '\r' < $run/plugged | grep -q '^Error' || { echo "QEMU did not do it all: $(tr -d '\r' < $run/plugged | grep '^Error' | head -3)" >&2; exit 1; }
+want=$(awk '{print $1}' /disks/table | sort -u | grep .)
+[ "$(has)" = "$want" ] || { echo "QEMU did not take them all: $(tr -d '\r' < $run/plugged | grep -iE 'error|could not|fail' | head -3)" >&2; exit 1; }

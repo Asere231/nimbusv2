@@ -1,0 +1,48 @@
+package azure
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+// restorePolicy on its own is refused, as real Azure refuses it, and changes
+// nothing (storage_restore_test.go has what it needs). Until 2026-12-19 it was
+// stored and echoed back, and nothing was restorable.
+func TestARefusedBlobServiceSettingChangesNothing(t *testing.T) {
+	srv, _, acct := storageAccessServer(t, "")
+	id := acct + "/blobServices/default"
+	props := func() map[string]any {
+		code, body := do(t, srv, http.MethodGet, id, nil)
+		if code != 200 {
+			t.Fatalf("GET = %d %v", code, body)
+		}
+		return body["properties"].(map[string]any)
+	}
+	before := props()
+	for setting, on := range map[string]any{
+		"restorePolicy": map[string]any{"enabled": true, "days": 5},
+	} {
+		for _, method := range []string{http.MethodPut, http.MethodPatch} {
+			code, body := do(t, srv, method, id, map[string]any{"properties": map[string]any{setting: on}})
+			if code != 400 || !strings.Contains(fmt.Sprint(body), setting) {
+				t.Errorf("%s %s on = %d %v, want 400 naming it", method, setting, code, body)
+			}
+		}
+	}
+	if after := props(); fmt.Sprint(after) != fmt.Sprint(before) {
+		t.Errorf("a refused write changed the settings:\n%v\n%v", before, after)
+	}
+
+	// What azurerm sends for an ordinary blob_properties block: everything
+	// off, or null. It has to keep working.
+	code, body := do(t, srv, http.MethodPut, id, map[string]any{"properties": map[string]any{
+		"isVersioningEnabled": false, "deleteRetentionPolicy": map[string]any{"enabled": false},
+		"containerDeleteRetentionPolicy": map[string]any{"enabled": false}, "changeFeed": map[string]any{"enabled": false},
+		"restorePolicy": nil, "lastAccessTimeTrackingPolicy": map[string]any{"enable": false},
+		"cors": map[string]any{"corsRules": []any{map[string]any{"maxAgeInSeconds": 5}}}}})
+	if code != 200 || !strings.Contains(fmt.Sprint(body), "maxAgeInSeconds") {
+		t.Errorf("everything off = %d %v, want 200 with the CORS rule kept", code, body)
+	}
+}

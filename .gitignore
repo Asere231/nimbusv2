@@ -1,0 +1,76 @@
+# Build output
+/bin/
+
+# Nimbus state and certificates (never commit a CA key)
+/.nimbus/
+
+# Terraform working files. The lock file IS committed, on purpose: it pins the
+# azurerm version the examples were proven against.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+tf.log
+
+# Scratch an example's own documented commands leave behind. The Lambda
+# examples tell you to write a payload to a file -- because that is the one
+# --payload spelling both aws-cli major versions accept -- and the invoke
+# writes its answer beside it.
+/examples/terraform/*/payload*.json
+/examples/terraform/*/out*.json
+/examples/terraform/*/invoke*.json
+/examples/terraform/*/show.json
+/examples/terraform/*/version*.txt
+/examples/terraform/*/logs.txt
+/examples/terraform/*/records.json
+/examples/terraform/*/mappings.json
+/examples/terraform/*/fnlogs.txt
+
+# A Cloud Function's vendored dependencies, installed by the documented pip
+# step before an apply. Not committed, for the same reason the Azure function
+# app's .python_packages is not: it is megabytes of somebody else's code and
+# the step that produces it is one line.
+#
+# Ignore the whole directory and name the two files that ARE ours, rather than
+# listing what pip puts there: `pip install --target src` drops a dozen
+# top-level package directories straight into it, and an enumeration would be
+# wrong the first time a dependency changed.
+examples/terraform/gcp-functions/src/*
+!examples/terraform/gcp-functions/src/main.py
+!examples/terraform/gcp-functions/src/requirements.txt
+examples/terraform/gcp-functions/src.zip
+
+# A service-account KEY FILE, which is a real credential: the gcp-oauth
+# example writes one so a real client can use it, and `terraform destroy`
+# removes it again. Ignored anyway, because a destroy that was interrupted
+# or skipped must not leave a committable private key -- and the throwaway
+# gcloud configuration verify.sh creates beside it holds the token minted
+# from that key.
+/examples/terraform/*/nimbus-key.json
+/examples/terraform/*/.forged-key.json
+/examples/terraform/*/.gcloud/
+/examples/terraform/*/.gcloud-forged/
+
+# Python harness virtualenvs (test/storage-sdk/run.sh creates one)
+.venv/
+__pycache__/
+
+# macOS
+.DS_Store
+kubeconfig
+*-kubeconfig
+# The Lambda example's packaged handler, built by terraform on apply.
+examples/terraform/aws-serverless/handler.zip
+examples/terraform/aws-security-groups/ask.zip
+
+# A function app deploy directory, if Nimbus is ever run from the repo
+# root without --persist. The path is absolute now, so this is belt and
+# braces -- it was committed once, with 157 files of vendored packages.
+/functions/
+
+# The moment the Postgres example's check asks to restore to.
+/examples/terraform/azure-postgres/restore-to.txt
+
+# What the domain controller of azure-files-ad says of its domain.
+/examples/terraform/azure-files-ad/domain.auto.tfvars

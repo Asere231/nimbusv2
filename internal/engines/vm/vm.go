@@ -203,6 +203,9 @@ type Engine struct {
 	watching map[string]context.CancelFunc
 	// disksUsed is that there may be a volume to remove.
 	disksUsed bool
+	// volumeMu is held alone by what may remove that volume, and shared by what
+	// puts something in it.
+	volumeMu sync.RWMutex
 	// oldDocker is that this Docker cannot give a machine its disks.
 	oldDocker atomic.Bool
 }
@@ -347,6 +350,7 @@ func (e *Engine) Start(ctx context.Context, i *Instance) error {
 	if system != "" {
 		if err := e.asMachine(ctx, i, sys, system, &opts); err != nil {
 			e.closeMetadata(i)
+			e.dropFailed(i)
 			return err
 		}
 		i.System = sys.Name
@@ -364,6 +368,9 @@ func (e *Engine) Start(ctx context.Context, i *Instance) error {
 		// Nimbus stopped, because nothing had registered it. It never ran,
 		// so there is nothing in it worth keeping.
 		_ = e.docker.Remove(ctx, i.Container)
+		if system != "" {
+			e.dropFailed(i)
+		}
 		return fmt.Errorf("starting instance %s: %w", i.Name, err)
 	}
 
@@ -472,18 +479,28 @@ func (e *Engine) Delete(ctx context.Context, i *Instance) error {
 	e.closeMetadata(i)
 	e.closeSSH(i)
 	e.mu.Lock()
+	known := e.inst[i.ResourceID] != nil
 	delete(e.inst, i.ResourceID)
 	e.mu.Unlock()
 	if i.Container == "" {
 		return nil
 	}
 	e.cfg.Net.Down(i.Container)
+	// One that is not known may have been a machine.
+	hadDisks := i.System != "" || !known
 	err := e.docker.Remove(ctx, i.Container)
 	if err != nil {
 		docker.Owe(e.docker, i.ResourceID)
+		if hadDisks {
+			docker.OweRedo(e.docker, i.ResourceID, docker.RedoMachineDisks)
+		}
 		return err
 	}
-	e.dropDisks(ctx, i)
+	if hadDisks {
+		if err := e.dropDisks(ctx, i.ResourceID); err != nil {
+			log.Printf("nimbus: %s is gone, and the list of its disks is not: %v", i.Name, err)
+		}
+	}
 	return nil
 }
 

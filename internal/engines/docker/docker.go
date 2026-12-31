@@ -90,6 +90,9 @@ type Client interface {
 	// RemoveVolume deletes a named volume, ignoring one that is not there.
 	// One a container still has is an error.
 	RemoveVolume(ctx context.Context, name string) error
+	// VolumePresent reports whether there is a named volume. A container that
+	// is run with one that is not there makes it.
+	VolumePresent(ctx context.Context, name string) (bool, error)
 	// ImagePresent reports whether an image is already pulled.
 	ImagePresent(ctx context.Context, image string) (bool, error)
 	// Pull fetches an image.
@@ -344,7 +347,8 @@ func isNotFound(stderr string) bool {
 	s := strings.ToLower(stderr)
 	return strings.Contains(s, "no such container") ||
 		strings.Contains(s, "no such object") ||
-		strings.Contains(s, "no such network")
+		strings.Contains(s, "no such network") ||
+		strings.Contains(s, "no such volume")
 }
 
 func firstLine(s string) string {
@@ -582,6 +586,16 @@ func (c *CLI) Stop(ctx context.Context, name string) error {
 func (c *CLI) RemoveVolume(ctx context.Context, name string) error {
 	_, err := c.run(ctx, "volume", "rm", "-f", name)
 	return err
+}
+
+// VolumePresent reports whether there is a volume of that name.
+func (c *CLI) VolumePresent(ctx context.Context, name string) (bool, error) {
+	_, err := c.run(ctx, "volume", "inspect", name)
+	var nf *NotFoundError
+	if errors.As(err, &nf) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // Start runs a stopped container again. A missing container IS an error,

@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -83,7 +84,9 @@ type Fake struct {
 	// EndOutput is what each of them prints.
 	Ended     []RunOptions
 	EndOutput string
-	FailEnd   error
+	// OnEnd, when set, is asked first what one prints, and says whether it knows.
+	OnEnd   func(RunOptions) (string, bool)
+	FailEnd error
 	// FailEndImage narrows FailEnd to the containers of one image.
 	FailEndImage string
 	// FailEndWhen fails those for which it is true.
@@ -208,16 +211,42 @@ func (f *Fake) Available(ctx context.Context) error {
 	return f.check()
 }
 
-// Run records a container as started.
+// mountLocked makes the named volumes that a container is run with and that are not
+// there, which is what docker does.
+func (f *Fake) mountLocked(opts RunOptions) {
+	names := make([]string, 0, len(opts.Volumes)+len(opts.Mounts))
+	for src := range opts.Volumes {
+		names = append(names, src)
+	}
+	for _, m := range opts.Mounts {
+		if m.Within != "" { // or its source is a directory
+			names = append(names, m.Source)
+		}
+	}
+	for _, src := range names {
+		if src == "" || strings.ContainsAny(src, `/\`) { // a host path, and no name
+			continue
+		}
+		if f.Volumes[src] == nil {
+			f.Volumes[src] = map[string]bool{}
+		}
+		f.Volumes[src][opts.Name] = true
+	}
+}
+
 // RunToEnd records the run in Ended. It succeeds and prints EndOutput,
 // unless FailEnd is set.
-func (f *Fake) RunToEnd(_ context.Context, opts RunOptions) ([]byte, error) {
+func (f *Fake) RunToEnd(ctx context.Context, opts RunOptions) ([]byte, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("run-to-end image=%s network=%s args=%v", opts.Image, opts.Network, opts.Args)
 	if err := f.check(); err != nil {
 		return nil, err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f.mountLocked(opts) // which docker does before it can fail
 	if f.FailEnd != nil && (f.FailEndImage == "" || f.FailEndImage == opts.Image) {
 		return nil, f.FailEnd
 	}
@@ -225,6 +254,11 @@ func (f *Fake) RunToEnd(_ context.Context, opts RunOptions) ([]byte, error) {
 		return nil, fmt.Errorf("fake docker: it did not start")
 	}
 	f.Ended = append(f.Ended, opts)
+	if f.OnEnd != nil {
+		if out, ok := f.OnEnd(opts); ok {
+			return []byte(out), nil
+		}
+	}
 	return []byte(f.EndOutput), nil
 }
 
@@ -282,14 +316,7 @@ func (f *Fake) Run(ctx context.Context, opts RunOptions) (string, error) {
 	// nothing, as a FailRunNext refusal does not, so a start that a
 	// retry rescued counts once.
 	f.Runs = append(f.Runs, opts)
-	for src := range opts.Volumes {
-		if !strings.ContainsAny(src, `/\`) { // a name, and not a host path
-			if f.Volumes[src] == nil {
-				f.Volumes[src] = map[string]bool{}
-			}
-			f.Volumes[src][opts.Name] = true
-		}
-	}
+	f.mountLocked(opts)
 	id := f.newID()
 	f.containers[opts.Name] = &Container{
 		// Docker's default hostname is the ID's first 12 characters,
@@ -918,6 +945,31 @@ func (f *Fake) RemoveVolume(ctx context.Context, name string) error {
 	}
 	delete(f.Volumes, name)
 	return nil
+}
+
+// VolumePresent reports whether something was run with a volume and it was not
+// removed since.
+func (f *Fake) VolumePresent(ctx context.Context, name string) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.record("volume-present %s", name)
+	if err := f.check(); err != nil {
+		return false, err
+	}
+	return f.Volumes[name] != nil, nil
+}
+
+// VolumesLike are the volumes with that in their name.
+func (f *Fake) VolumesLike(part string) (names []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for name := range f.Volumes {
+		if strings.Contains(name, part) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names
 }
 
 // RemoveImage forgets an image, ignoring one that is already gone.

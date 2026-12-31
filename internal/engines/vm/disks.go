@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -109,26 +110,35 @@ func plainLink(l string) bool {
 		strings.Trim(l, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/") == ""
 }
 
-// inDisks runs a script in a container that has the whole volume at /v.
-func (e *Engine) inDisks(ctx context.Context, script string, env map[string]string) error {
+// inDisks runs a script in a container that has the whole volume at /v. Docker makes
+// the volume if it is not there. Whoever calls it holds volumeMu.
+func (e *Engine) inDisks(ctx context.Context, script string, env map[string]string) (string, error) {
 	e.mu.Lock()
 	e.disksUsed = true
 	e.mu.Unlock()
-	_, err := e.docker.RunToEnd(ctx, docker.RunOptions{
+	out, err := e.docker.RunToEnd(ctx, docker.RunOptions{
 		Name: e.cfg.NamePrefix + "-disks-" + strings.ToLower(randomText()), Image: MachineImage, Entrypoint: "/bin/sh",
 		Args: []string{"-c", script}, Env: env, Network: "none", WorkDir: "/v",
 		Volumes: map[string]string{e.cfg.DiskVolume: "/v"},
 		Labels:  map[string]string{docker.LabelRole: "disks"},
 	})
-	return err
+	return string(out), err
 }
 
 // layDisks makes a machine's directory what it should be: the disks it has now,
-// each made if it never was and made larger if it has grown.
-func (e *Engine) layDisks(ctx context.Context, i *Instance) (table string, err error) {
+// each made if it never was and made larger if it has grown. known is that the engine
+// knows the machine, which it does from its start to its delete.
+func (e *Engine) layDisks(ctx context.Context, i *Instance, known bool) (table string, err error) {
 	table = diskTable(e.disksOf(i.ResourceID))
 	i.laid = nil
-	err = e.inDisks(ctx, machineFile("lay-disks"), map[string]string{
+	e.volumeMu.RLock()
+	defer e.volumeMu.RUnlock()
+	// One that runs is registered, and a delete takes that away before it takes its
+	// place among the disks away: so this gives none to a machine that is gone.
+	if known && e.Get(i.ResourceID) != i {
+		return table, errors.New("the machine is gone")
+	}
+	_, err = e.inDisks(ctx, machineFile("lay-disks"), map[string]string{
 		"NIMBUS_DISKS": pack(table), "NIMBUS_AT": DiskSerial(i.ResourceID)})
 	if err == nil {
 		i.laid = &table
@@ -152,7 +162,7 @@ func (e *Engine) SettleDisks(ctx context.Context, resourceID string) error {
 	if i.laid != nil && *i.laid == diskTable(e.disksOf(resourceID)) {
 		return nil // it has them
 	}
-	if _, err := e.layDisks(ctx, i); err != nil {
+	if _, err := e.layDisks(ctx, i, true); err != nil {
 		return fmt.Errorf("the disks of %s: %w", i.Name, err)
 	}
 	c, err := e.docker.Inspect(ctx, i.Container)
@@ -202,33 +212,107 @@ func (e *Engine) nameDisks(ctx context.Context, i *Instance) error {
 	return err
 }
 
-// DeleteDisk removes what was written to disks that nobody has any more.
-func (e *Engine) DeleteDisk(ctx context.Context, ids ...string) error {
-	if e.cfg.DiskVolume == "" || len(ids) == 0 {
+// tidyVolume is the end of each script that takes something out of the volume. It says
+// when nothing is left: no disk, and no machine's directory, which each machine has. A
+// file being made is of a container that was killed, as nothing else is at work here.
+const tidyVolume = `
+rm -f all/*.new
+rmdir all at 2>/dev/null
+[ -n "$(ls -A)" ] || echo empty`
+
+// takeOut runs a script that takes something out of the volume, and removes the volume
+// with the last of it. With no volume there is nothing to take out, and running
+// anything would make one: until 2026-12-31 that is what a delete of a disk that no
+// machine ever had did, and an empty volume stayed for each cloud.
+func (e *Engine) takeOut(ctx context.Context, script string, env map[string]string) error {
+	if e.cfg.DiskVolume == "" {
 		return nil
 	}
-	if present, err := e.docker.ImagePresent(ctx, MachineImage); err != nil || !present {
-		return err // no machine ever was here, and so no disk
+	// Alone: a machine that is being made has its directory before it has a container.
+	e.volumeMu.Lock()
+	defer e.volumeMu.Unlock()
+	return e.takeOutLocked(ctx, script, env)
+}
+
+func (e *Engine) takeOutLocked(ctx context.Context, script string, env map[string]string) error {
+	// Its time begins now: many deletes at once wait for each other here, and one that
+	// gave up would leave what was on its disk for good.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	if there, err := e.docker.VolumePresent(ctx, e.cfg.DiskVolume); err != nil || !there {
+		return err
 	}
+	if there, err := e.docker.ImagePresent(ctx, MachineImage); err != nil {
+		return err
+	} else if !there {
+		return fmt.Errorf("the image %s, which can read %s, is not here any more", MachineImage, e.cfg.DiskVolume)
+	}
+	out, err := e.inDisks(ctx, script+tidyVolume, env)
+	if err != nil || strings.TrimSpace(out) != "empty" {
+		return err
+	}
+	return e.docker.RemoveVolume(ctx, e.cfg.DiskVolume)
+}
+
+// DeleteDisk removes what was written to disks that nobody has any more. With Docker
+// down that is done when it answers.
+func (e *Engine) DeleteDisk(ctx context.Context, ids ...string) error {
 	serials := make([]string, len(ids))
 	for i, id := range ids {
 		serials[i] = DiskSerial(id)
 	}
-	return e.inDisks(ctx, `for d in $NIMBUS_DISK; do rm -f all/"$d".qcow2 at/*/"$d".qcow2; done`, map[string]string{"NIMBUS_DISK": strings.Join(serials, " ")})
+	err := e.takeOut(ctx, `for d in $NIMBUS_DISK; do rm -f all/"$d".qcow2 at/*/"$d".qcow2; done`, map[string]string{"NIMBUS_DISK": strings.Join(serials, " ")})
+	if errors.Is(err, docker.ErrUnavailable) {
+		for _, id := range ids {
+			docker.OweRedo(e.docker, id, docker.RedoDisk)
+		}
+	}
+	return err
 }
 
 // dropDisks forgets a machine that is gone. Its disks stay.
-func (e *Engine) dropDisks(ctx context.Context, i *Instance) {
-	if i.System == "" || !e.keepsDisks() {
-		return
+func (e *Engine) dropDisks(ctx context.Context, resourceID string) error {
+	return e.takeOut(ctx, dropMachine, map[string]string{"NIMBUS_AT": DiskSerial(resourceID)})
+}
+
+const dropMachine = `rm -rf at/"$NIMBUS_AT"`
+
+// dropFailed is dropDisks for a machine that did not start, whose time may be up.
+func (e *Engine) dropFailed(i *Instance) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if err := e.dropDisks(ctx, i.ResourceID); err != nil {
+		log.Printf("nimbus: %s did not start, and its list of disks is left: %v", i.Name, err)
 	}
-	if err := e.inDisks(ctx, `rm -rf at/"$NIMBUS_AT"`, map[string]string{"NIMBUS_AT": DiskSerial(i.ResourceID)}); err != nil {
-		log.Printf("nimbus: %s is gone, and the list of its disks is not: %v", i.Name, err)
+}
+
+// RedoDisks does what Docker, being down, kept a delete from doing: see
+// docker.IsDiskRedo. A cloud calls it from its own OnRedo.
+func (e *Engine) RedoDisks(ctx context.Context, id, what string) error {
+	if what == docker.RedoDisk {
+		return e.DeleteDisk(ctx, id)
 	}
+	if e.cfg.DiskVolume == "" {
+		return nil
+	}
+	e.volumeMu.Lock()
+	defer e.volumeMu.Unlock()
+	e.mu.Lock()
+	starting, there := e.starting > 0, e.inst[id] != nil
+	e.mu.Unlock()
+	switch {
+	case there:
+		return nil // one of that name was made since, and this is its
+	case starting:
+		return errors.New("a machine is starting, and may be that one")
+	}
+	return e.takeOutLocked(ctx, dropMachine, map[string]string{"NIMBUS_AT": DiskSerial(id)})
 }
 
 // removeDisks is for a Nimbus that keeps nothing.
 func (e *Engine) removeDisks(ctx context.Context) {
+	e.volumeMu.Lock()
+	defer e.volumeMu.Unlock()
 	e.mu.Lock()
 	used := e.disksUsed
 	e.mu.Unlock()

@@ -194,6 +194,9 @@ func (l *Leftovers) owe(d *Debt) {
 }
 
 func (l *Leftovers) tell(d *Debt, note string, gone bool) {
+	if d.Kind == owedRedo && IsDiskRedo(d.What) {
+		return // no cluster, and not a resource that anybody can look at
+	}
 	log.Printf("nimbus: %s: %s", d.Name, note)
 	if l.Tell != nil {
 		l.Tell(d.Cloud, d.Name, note, gone)
@@ -453,6 +456,16 @@ func owe(c Client, d *Debt) {
 	}
 }
 
+// What is owed of the disks of virtual machines: what was on one, and the place a
+// machine had among them. The engine of the machines does both, for every cloud.
+const (
+	RedoDisk         = "disk"
+	RedoMachineDisks = "machine's disks"
+)
+
+// IsDiskRedo is whether an OweRedo is one of those two.
+func IsDiskRedo(what string) bool { return what == RedoDisk || what == RedoMachineDisks }
+
 // Down reports whether err, from work that used Docker, is that Docker does not
 // answer. Work inside a container fails in words of its own, so it asks.
 func Down(ctx context.Context, c Client, err error) bool {
@@ -488,16 +501,31 @@ func (o *owing) List(ctx context.Context, label string) ([]Container, error) {
 }
 
 func (o *owing) Run(ctx context.Context, opts RunOptions) (string, error) {
-	o.l.settle(false)
-	undo := []func(error){o.l.making(owedContainer, opts.Name)}
-	for source := range opts.Volumes {
-		undo = append(undo, o.l.making(owedVolume, source))
-	}
+	undo := o.running(opts)
 	id, err := o.Client.Run(ctx, opts)
-	for _, f := range undo {
-		f(err)
-	}
+	undo(err)
 	return id, err
+}
+
+func (o *owing) RunToEnd(ctx context.Context, opts RunOptions) ([]byte, error) {
+	undo := o.running(opts)
+	out, err := o.Client.RunToEnd(ctx, opts)
+	undo(err)
+	return out, err
+}
+
+// running is making for a container and for the volumes that Docker makes with it.
+func (o *owing) running(opts RunOptions) (undo func(error)) {
+	o.l.settle(false)
+	all := []func(error){o.l.making(owedContainer, opts.Name)}
+	for source := range opts.Volumes {
+		all = append(all, o.l.making(owedVolume, source))
+	}
+	return func(err error) {
+		for _, f := range all {
+			f(err)
+		}
+	}
 }
 
 func (o *owing) Build(ctx context.Context, dir, tag string) error {

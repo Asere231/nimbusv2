@@ -122,6 +122,9 @@ func (s *Server) shrinkEKSCluster(ctx context.Context, cluster, arn string) {
 // nodes, or an add-on's software. A cluster that is there and not running, as
 // after a restart of Docker itself, still has them: that is not done.
 func (s *Server) redoInCluster(ctx context.Context, arn, what string) error {
+	if docker.IsDiskRedo(what) {
+		return s.vms.RedoDisks(ctx, arn, what)
+	}
 	res, err := s.store.Get(arn)
 	if err != nil {
 		return nil

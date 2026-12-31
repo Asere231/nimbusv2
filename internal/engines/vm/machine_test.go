@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -356,5 +357,32 @@ func TestAnOldDockerGivesNoDisks(t *testing.T) {
 func TestAMachineHasAGraphicsCardInASlotOfItsOwn(t *testing.T) {
 	if s := machineFile("machine"); !strings.Contains(s, "-machine q35 -device VGA,addr=1e ") || strings.Contains(s, "-vga ") {
 		t.Error("it has none, or one that moves the others")
+	}
+}
+
+// Each cloud has an engine, and they start their first machines at once.
+func TestThreeEnginesWriteTheListOfSystemCallsAtOnce(t *testing.T) {
+	want := []byte(machineFile("seccomp.json"))
+	for round := range 40 {
+		dir := t.TempDir()
+		var wg sync.WaitGroup
+		for range 6 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				path, err := New(Config{Machines: dir}, docker.NewFake()).seccompFile()
+				if err != nil {
+					t.Errorf("round %d: %v", round, err)
+					return
+				}
+				if had, err := os.ReadFile(path); err != nil || !bytes.Equal(had, want) {
+					t.Errorf("round %d: it is not whole: %v", round, err)
+				}
+			}()
+		}
+		wg.Wait()
+		if left, _ := os.ReadDir(dir); len(left) != 1 {
+			t.Errorf("%d files", len(left))
+		}
 	}
 }

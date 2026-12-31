@@ -3,6 +3,7 @@ package gcp
 import (
 	"context"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/Asere231/nimbusv2/internal/core"
@@ -18,7 +19,8 @@ func dockerIsBack(t *testing.T, s *Server, f *docker.Fake) {
 	if err := s.k3s.Docker().Available(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if owed := s.leftovers.Owed(); len(owed) != 0 {
+	owed := slices.DeleteFunc(s.leftovers.Owed(), func(d docker.Debt) bool { return docker.IsDiskRedo(d.What) }) // which only the poll does
+	if len(owed) != 0 {
 		t.Errorf("still owed %+v", owed)
 	}
 }

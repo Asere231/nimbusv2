@@ -60,7 +60,24 @@ func realMachine(t *testing.T, dir string, sys System, bus string) {
 	e.cfg.Disks, e.cfg.DiskVolume = func(string) []Disk { return disks.Load().([]Disk) }, "nimbus-vmtest-disks-"+sys.Name+bus
 	e.cfg.DiskBus = bus
 	e.cfg.Logins = func(string) []Login { return []Login{{"ada", keys.Load().(string)}} }
-	t.Cleanup(func() { _ = e.Delete(context.Background(), i); e.removeDisks(context.Background()) })
+	t.Cleanup(func() {
+		// The volume goes with the last of what was in it, by the scripts and by Docker.
+		ctx := context.Background()
+		_ = e.Delete(ctx, i)
+		if err := e.DeleteDisk(ctx, "one", "two", "x", "y"); err != nil {
+			t.Error(err)
+		}
+		if there, err := e.docker.VolumePresent(ctx, e.cfg.DiskVolume); err != nil || there {
+			t.Errorf("the volume of its disks is left: %v %v", there, err)
+		}
+		if err := e.DeleteDisk(ctx, "one"); err != nil {
+			t.Error(err)
+		}
+		if there, _ := e.docker.VolumePresent(ctx, e.cfg.DiskVolume); there {
+			t.Error("a delete of a disk that is not there made a volume")
+		}
+		e.removeDisks(ctx)
+	})
 	if err := e.Start(ctx, i); err != nil {
 		t.Fatal(err)
 	}

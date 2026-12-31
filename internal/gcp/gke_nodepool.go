@@ -250,7 +250,10 @@ func (s *Server) rescale(location, cluster string) error {
 // redoInCluster is rescale for a cluster that Docker kept from changing. One
 // that is there and not running, as after a restart of Docker itself, still has
 // the nodes: that is not done.
-func (s *Server) redoInCluster(_ context.Context, id, _ string) error {
+func (s *Server) redoInCluster(ctx context.Context, id, what string) error {
+	if docker.IsDiskRedo(what) {
+		return s.vms.RedoDisks(ctx, id, what)
+	}
 	r, err := s.store.Get(id)
 	if err != nil {
 		return nil

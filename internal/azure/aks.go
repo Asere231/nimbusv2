@@ -260,7 +260,10 @@ func (s *Server) scaleCluster(ctx context.Context, id string) error {
 // redoInCluster scales a cluster that Docker kept from shrinking when one of
 // its pools was deleted. A cluster that is there and not running, as after a
 // restart of Docker itself, still has the nodes: that is not done.
-func (s *Server) redoInCluster(ctx context.Context, cluster, _ string) error {
+func (s *Server) redoInCluster(ctx context.Context, cluster, what string) error {
+	if docker.IsDiskRedo(what) {
+		return s.vms.RedoDisks(ctx, cluster, what)
+	}
 	if !s.store.Exists(cluster) || s.isDeleting(cluster) {
 		return nil
 	}

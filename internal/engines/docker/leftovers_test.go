@@ -236,3 +236,23 @@ func TestWorkOfACloudsOwnIsDoneAgain(t *testing.T) {
 		t.Errorf("%d tries", len(tries))
 	}
 }
+
+// A volume that was to go, and that a container which runs to its end makes again: it
+// goes before that, and not when the next container is run.
+func TestAnOwedVolumeIsNotTakenAfterItWasMadeAgain(t *testing.T) {
+	f := NewFakeFor(t)
+	c := NewLeftovers("").Client(f, "aws")
+	ctx := context.Background()
+	f.SetUnavailable(true)
+	_ = c.RemoveVolume(ctx, "vol")
+	f.SetUnavailable(false)
+	if _, err := c.RunToEnd(ctx, RunOptions{Name: "fills", Image: "x", Volumes: map[string]string{"vol": "/v"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Run(ctx, RunOptions{Name: "other", Image: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	if there, _ := c.VolumePresent(ctx, "vol"); !there {
+		t.Error("what was put in it is gone")
+	}
+}

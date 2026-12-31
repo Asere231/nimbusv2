@@ -297,7 +297,7 @@ func (e *Engine) asMachine(ctx context.Context, i *Instance, sys System, image s
 	}
 	if e.keepsDisks() {
 		opts.Env["NIMBUS_DISK_BUS"] = e.cfg.DiskBus
-		table, err := e.layDisks(ctx, i)
+		table, err := e.layDisks(ctx, i, false)
 		if err != nil {
 			return fmt.Errorf("its disks: %w", err)
 		}
@@ -363,8 +363,8 @@ func (e *Engine) seccompFile() (string, error) {
 	path := filepath.Join(e.cfg.Machines, "seccomp-"+hex.EncodeToString(sum[:6])+".json")
 	// Of another list there is another file, and one is there whole or not at all:
 	// Docker may be reading it for a machine that starts beside this one.
-	e.host.mu.Lock()
-	defer e.host.mu.Unlock()
+	seccompMu.Lock()
+	defer seccompMu.Unlock()
 	if had, err := os.ReadFile(path); err == nil && bytes.Equal(had, want) {
 		return path, nil
 	}
@@ -373,6 +373,10 @@ func (e *Engine) seccompFile() (string, error) {
 	}
 	return path, os.Rename(path+".new", path)
 }
+
+// seccompMu is one for all engines: three clouds have one each, and one directory, and
+// Windows replaces no file that another has open.
+var seccompMu sync.Mutex
 
 // inMachine is a command as docker runs it in an instance: in the machine, by
 // its SSH server, where there is one.

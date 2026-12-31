@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed**: Nimbus left an empty Docker volume for each cloud, `nimbus-ec2-disks-…`, `nimbus-vm-disks-…` and
+  `nimbus-gce-disks-…`, after a disk was deleted or everything was. Deleting a disk that no virtual
+  machine ever had made the volume it was to be removed from. The volume goes now with the last disk and
+  machine in it, with `--persist` and after a restart as well, and stays while there is one. What a
+  delete could not remove while Docker was stopped is removed when it answers. Volumes that an older
+  Nimbus left stay: `docker volume ls` shows them.
+- **Fixed**: on Windows two clouds that started their first virtual machines at the same moment could fail over
+  one file that both write.
+
 ## 0.31.0 — 2026-12-31
 
 **A fourth view of the page, and a new home.** No milestone. The clouds do what they did in

@@ -2,6 +2,7 @@ package azure
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -48,7 +49,8 @@ func TestADeleteWithDockerDownIsFinishedWhenItIsBack(t *testing.T) {
 			}
 			back(t, s, f)
 			nothingLeft(t, d.name+" "+root, s, f, d)
-			if owed := s.leftovers.Owed(); len(owed) != 0 {
+			owed := slices.DeleteFunc(s.leftovers.Owed(), func(d docker.Debt) bool { return docker.IsDiskRedo(d.What) }) // which only the poll does
+			if len(owed) != 0 {
 				t.Errorf("%s: still owed %+v", d.name, owed)
 			}
 		}

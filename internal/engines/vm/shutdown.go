@@ -83,6 +83,9 @@ func (e *Engine) discard(i *Instance) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	_ = e.docker.Remove(ctx, i.Container)
+	if i.System != "" {
+		e.dropFailed(i)
+	}
 }
 
 // removalContext is ctx, unless waiting for boots used it up: removing

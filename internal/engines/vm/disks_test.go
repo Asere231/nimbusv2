@@ -231,6 +231,11 @@ func TestAMachineThatWasDeletedGetsNoDisks(t *testing.T) {
 	a = startMachine(t, e, "a")
 	gone.Store(true)
 	_ = e.SettleDisks(ctx, "a")
+	// What names the disks in the machine asks for them too, and may be the one in
+	// whose turn it is deleted: then that is still going on.
+	for end := time.Now().Add(5 * time.Second); len(f.VolumesLike(diskVolume)) > 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
 	volumeIs(t, f, false, "deleted while its disks were settled")
 }
 

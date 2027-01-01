@@ -1,7 +1,7 @@
 # Handoff — Milestone 28, the enterprise offline contract
 
 Paste this whole file as the first message of a fresh session on
-`/Users/bryananeyrohernandez/nimbus` (branch `main`). It assumes nothing
+`~/nimbus` (branch `main`). It assumes nothing
 from the previous conversation.
 
 Read `CLAUDE.md` first, then `docs/ROADMAP.md`'s head and its `Later`

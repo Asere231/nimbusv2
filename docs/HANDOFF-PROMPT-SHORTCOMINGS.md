@@ -1,7 +1,7 @@
 # Handoff — the shortcomings page
 
 Written 2026-12-16 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `142f97d`, local `main` was level with `origin/main`
 (nothing to pull), and the tree was clean. The commits this session added
 are `342ae6b` (the CLAUDE.md correction), `9eab7ed` (the page and its

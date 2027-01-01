@@ -1,7 +1,7 @@
 # Handoff — Event Grid sources: blob and resource events
 
 Written 2026-12-18 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `96a85b7` (the previous handoff), local `main` was level
 with `origin/main` after a fetch, and the tree was clean. This session
 added `0ace771` (the code) and `b54f93c` (docs), plus this handoff's own

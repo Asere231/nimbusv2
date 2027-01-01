@@ -8,7 +8,7 @@ Copy/paste this whole prompt into Claude Code in the nimbus project, together wi
 
 Nimbus is Bryan's personal offline lab for running IaC locally for enterprise-level cloud architecture study. It is a from-scratch, offline, multi-cloud emulator in Go (stdlib-only main module) — Azure, AWS, and GCP in one process, with a live web visualizer. Real clients drive it unmodified: Terraform, `az`, `aws`, `gcloud`, `kubectl`.
 
-Repo: local path `/Users/bryananeyrohernandez/nimbus`, GitHub `github.com/Asere231/nimbus`, branch `main`. Current release is 0.28.0, commit `3856fd0`.
+Repo: local path `~/nimbus`, GitHub `github.com/Asere231/nimbus`, branch `main`. Current release is 0.28.0, commit `3856fd0`.
 
 It exists because at work Bryan has no network access. Offline is not a nice-to-have, it is the whole point.
 

@@ -1,7 +1,7 @@
 # Handoff — Key Vault reader copies and table `$batch`
 
 Written 2026-12-17 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `43218de`, local `main` was level with `origin/main`, and
 the tree was DIRTY on purpose: an earlier session had built both items and
 run out of weekly usage before committing. This session verified that work,

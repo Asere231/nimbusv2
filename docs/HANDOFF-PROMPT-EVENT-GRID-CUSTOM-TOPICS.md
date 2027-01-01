@@ -2,7 +2,7 @@
 
 Written 2026-12-18 on the Mac, assuming zero context.
 
-- **Repo:** `/Users/bryananeyrohernandez/nimbus`, branch `main`.
+- **Repo:** `~/nimbus`, branch `main`.
 - **Start of session:** head was `ada43d6` (the Event Grid destinations handoff). After a fetch, local `main` was level with `origin/main`, and the tree was clean.
 - **This session added:**
   - `d399b24` — the code;

@@ -1,7 +1,7 @@
 # Handoff — Event Grid delivery of Key Vault events
 
 Written 2026-12-18 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `1533916`, local `main` was level with `origin/main` after
 a fetch, and the tree was clean. This session added `69aac4a` (certificate
 DELETE reply), `c6ff2a6` (Key Vault events), `72c2dd6` (Event Grid

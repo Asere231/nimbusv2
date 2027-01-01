@@ -2,7 +2,7 @@
 
 Written 2026-12-18 on the Mac, assuming zero context.
 
-- **Repo:** `/Users/bryananeyrohernandez/nimbus`, branch `main`.
+- **Repo:** `~/nimbus`, branch `main`.
 - **Start of session:** head was `35e3536` (the previous handoff). After a fetch, local `main` was level with `origin/main`, and the tree was clean.
 - **This session added:**
   - `156795e` — the code;

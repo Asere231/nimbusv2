@@ -1,7 +1,7 @@
 # Handoff — CI dumps cluster logs on failure
 
 Written 2026-12-17 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `1ebcfbe`, local `main` was level with `origin/main`
 (nothing to pull), and the tree was clean. This session added `e6d34d6`
 (the workflow) and `58ed15d` (the docs), plus the handoff commit itself;

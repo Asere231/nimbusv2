@@ -16,7 +16,7 @@ which is why it exists.
 
 - GitHub is `github.com/Asere231/nimbus`, branch `main`. The version is
   0.29.0, plus an `## Unreleased` section in `docs/CHANGELOG.md`.
-- The Mac checkout is `/Users/bryananeyrohernandez/nimbus`. Develop on the Mac.
+- The Mac checkout is `~/nimbus`. Develop on the Mac.
 - Read `CLAUDE.md` first. It holds the ground rules and every protocol fact
   measured so far. Then read `docs/ROADMAP.md`. Its "Later" section is
   sorted into Shipped, Known limits and Intake. **An Intake item is built

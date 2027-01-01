@@ -2,7 +2,7 @@
 
 Written 2026-12-18 on the Mac and updated 2026-12-19 with the red CI job and its fix. It assumes you have no context from earlier sessions.
 
-- **Repository:** `/Users/bryananeyrohernandez/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. The main module uses the standard library only. Read `CLAUDE.md` at the repository root first.
+- **Repository:** `~/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. The main module uses the standard library only. Read `CLAUDE.md` at the repository root first.
 - **At the start of the session:** HEAD was `93b1ace`, level with `origin/main`, with a clean tree.
 - **Commits this session:**
   - `b8d5d2f`: the docs and the new guard test, in one commit, because the guard fails without the docs.

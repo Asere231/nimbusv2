@@ -2,7 +2,7 @@
 
 Written 2026-12-18 on the Mac. It assumes you have no context from earlier sessions.
 
-- **Repository:** `/Users/bryananeyrohernandez/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. It uses the standard library only. Read `CLAUDE.md` at the repository root first.
+- **Repository:** `~/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. It uses the standard library only. Read `CLAUDE.md` at the repository root first.
 - **At the start of the session:** HEAD was `5ba4472`. After a fetch, local `main` was level with `origin/main` and the tree was clean.
 - **Commits this session:**
   - `87f884d`: the code.

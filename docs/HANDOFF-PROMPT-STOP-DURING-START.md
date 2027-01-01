@@ -2,7 +2,7 @@
 
 Written 2026-12-18 on the Mac, assuming zero context.
 
-- **Repo:** `/Users/bryananeyrohernandez/nimbus`, branch `main`.
+- **Repo:** `~/nimbus`, branch `main`.
 - **Start of session:** head was `0112f18` (the Event Grid custom topics handoff), and the tree was clean. The first `git fetch` failed with "Failed to connect to github.com port 443". A later fetch worked and showed `origin/main` was still at `0112f18`, so local `main` was level with it.
 - **This session added:**
   - `6ecd59c` — the code and tests;

@@ -1,7 +1,7 @@
 # Handoff — the NovaBank IaC against Nimbus
 
 Paste this whole file as the first message of a fresh Claude Code session
-opened on `/Users/bryananeyrohernandez/nimbus`. It assumes nothing from
+opened on `~/nimbus`. It assumes nothing from
 any earlier conversation. No secret, token or password is in it; every
 credential below is a lab placeholder Nimbus accepts and real Azure would
 not.
@@ -14,7 +14,7 @@ http://localhost:4700. Real clients drive it unmodified: Terraform
 (azurerm), `az`, `aws`, `gcloud`, `kubectl`. It exists because the owner,
 Bryan, studies enterprise cloud architecture at work with NO network.
 
-- Local: `/Users/bryananeyrohernandez/nimbus`; GitHub:
+- Local: `~/nimbus`; GitHub:
   `github.com/Asere231/nimbus`; branch `main`; version 0.29.0 plus an
   `## Unreleased` section in `docs/CHANGELOG.md` (the NovaBank fixes).
 - Read `CLAUDE.md` first: the ground rules and every protocol fact

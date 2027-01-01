@@ -2,7 +2,7 @@
 
 Written 2026-12-23 on the Mac. It assumes you have no context from earlier sessions.
 
-- **Repository:** `/Users/bryananeyrohernandez/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. The main module uses the standard library only. Read `CLAUDE.md` at the repository root first.
+- **Repository:** `~/nimbus`, branch `main`. Nimbus is an offline cloud emulator in Go that covers Azure, AWS and GCP. The main module uses the standard library only. Read `CLAUDE.md` at the repository root first.
 - **At the start:** HEAD was `c1dc9b1`, level with `origin/main`.
 - **Commits:**
   - `b05ec79`: a container that dies while it is waited for (finding 3)

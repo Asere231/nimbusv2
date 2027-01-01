@@ -1,7 +1,7 @@
 # Handoff — the account SAS on queue and table
 
 Written 2026-12-16 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `e216ba0`; local `main` was three commits behind
 `origin/main` and was pulled with `--ff-only` before anything else. The
 tree was clean. Head at the end is `de9155d` (`Handoff: the account SAS

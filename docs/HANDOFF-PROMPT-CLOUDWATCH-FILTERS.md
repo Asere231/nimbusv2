@@ -3,7 +3,7 @@
 Written 2026-12-09, after the job below was finished and pushed.
 Self-contained: assumes no knowledge of the session that did it.
 
-Repo: `/Users/bryananeyrohernandez/nimbus`, branch `main`,
+Repo: `~/nimbus`, branch `main`,
 github.com/Asere231/nimbus (public). Done on macOS, which is where
 Nimbus is developed and where CI runs from.
 

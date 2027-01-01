@@ -16,7 +16,7 @@ with NO network, which is why it exists.
 
 - GitHub `github.com/Asere231/nimbus`, branch `main`, version 0.29.0 with
   an `## Unreleased` section at the top of `docs/CHANGELOG.md`.
-- Mac checkout `/Users/bryananeyrohernandez/nimbus`. Windows checkout
+- Mac checkout `~/nimbus`. Windows checkout
   `C:\Users\Bryan\Desktop\nimbus`.
 - **Read `CLAUDE.md` first.** It is the ground rules plus every protocol
   fact learned so far, and it is long on purpose. The rules that matter

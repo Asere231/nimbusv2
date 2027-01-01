@@ -16,7 +16,7 @@ network, which is why it exists.
 
 - GitHub `github.com/Asere231/nimbus`, branch `main`, version 0.29.0 plus an
   `## Unreleased` section in `docs/CHANGELOG.md`.
-- Mac checkout: `/Users/bryananeyrohernandez/nimbus`. Develop on the Mac.
+- Mac checkout: `~/nimbus`. Develop on the Mac.
 - Read `CLAUDE.md` first: ground rules and every protocol fact so far. Then
   `docs/ROADMAP.md`: "Later" is sorted into Shipped, Known limits and
   Intake, and **Intake is built only when a study design needs it, one item

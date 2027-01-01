@@ -1,6 +1,6 @@
 # Nimbus ROADMAP triage against the Enterprise Offline Contract
 
-Source: `/Users/bryananeyrohernandez/nimbus/docs/ROADMAP.md` (1,319 lines, read in full via upload from the Mac) and `docs/CHANGELOG.md` (0.28.0 / 0.27.0 / 0.26.0 / 0.23.0 sections read). Read-only; nothing written to the Mac.
+Source: `~/nimbus/docs/ROADMAP.md` (1,319 lines, read in full via upload from the Mac) and `docs/CHANGELOG.md` (0.28.0 / 0.27.0 / 0.26.0 / 0.23.0 sections read). Read-only; nothing written to the Mac.
 
 ## Finished definition used (agreed 2026-12-02, kept in memory, NOT in the repo)
 

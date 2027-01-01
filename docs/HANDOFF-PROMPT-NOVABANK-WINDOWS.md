@@ -17,7 +17,7 @@ exists.
 - GitHub `github.com/Asere231/nimbus`, branch `main`, version 0.29.0 plus an
   `## Unreleased` section in `docs/CHANGELOG.md` (the NovaBank fixes).
 - Windows checkout: `C:\Users\Bryan\Desktop\nimbus`. Mac checkout:
-  `/Users/bryananeyrohernandez/nimbus`.
+  `~/nimbus`.
 - Read `CLAUDE.md` first. It holds the ground rules and every protocol fact
   learned so far; its "Host and platform facts" → "Windows, actually run"
   section is the one that matters on this machine. `docs/ROADMAP.md` says

@@ -1,7 +1,7 @@
 # Handoff — blob lease SAS and container service-SAS tightening
 
 Written 2026-12-17 on the Mac, assuming zero context. Repo at
-`/Users/bryananeyrohernandez/nimbus`, branch `main`. Head at the start of
+`~/nimbus`, branch `main`. Head at the start of
 this session was `9cc1e35`, local `main` was level with `origin/main`
 (nothing to pull), and the tree was clean. This session added `9466305`
 (the fix) and `cd1fca6` (the docs), plus the handoff commit itself; the

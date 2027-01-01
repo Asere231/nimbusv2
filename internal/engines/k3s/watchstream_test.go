@@ -5,6 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/json"
@@ -13,8 +14,6 @@ import (
 	"math/big"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -76,12 +75,16 @@ func newFakeAPI(t *testing.T) (*fakeAPIServer, *Cluster) {
 	}
 	f.port = ln.Addr().(*net.TCPAddr).Port
 
-	srv := &http.Server{Handler: f}
-	go func() {
-		// The same PEM is the server's certificate and the CA the client
-		// trusts, which is what makes a self-signed pair usable here.
-		_ = srv.ServeTLS(ln, certFile(t, certPEM), keyFile(t, keyPEM))
-	}()
+	// The same PEM is the server's certificate and the CA the client
+	// trusts, which is what makes a self-signed pair usable here. It is in
+	// memory: written to files by the goroutine, a slow disk was a server
+	// that did not answer.
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: f, TLSConfig: &tls.Config{Certificates: []tls.Certificate{pair}}}
+	go func() { _ = srv.ServeTLS(ln, "", "") }()
 	t.Cleanup(func() { _ = srv.Close() })
 
 	cl := &Cluster{
@@ -201,18 +204,6 @@ func selfSigned(t *testing.T) (certPEM, keyPEM []byte) {
 	}
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
 		pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
-}
-
-func certFile(t *testing.T, pemBytes []byte) string { return writeTemp(t, "cert.pem", pemBytes) }
-func keyFile(t *testing.T, pemBytes []byte) string  { return writeTemp(t, "key.pem", pemBytes) }
-
-func writeTemp(t *testing.T, name string, body []byte) string {
-	t.Helper()
-	path := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
 }
 
 // --- the engine ---------------------------------------------------------

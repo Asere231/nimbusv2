@@ -57,7 +57,7 @@ export function select(key) {
 
 // The map draws itself; app.js says how, so that Classic does not have to
 // import any of it.
-let drawMap = null;
+let drawMap = null, mapWasOpen = false;
 export function setMapRenderer(fn) { drawMap = fn; }
 
 export function render() {
@@ -67,8 +67,11 @@ export function render() {
     $("#empty-view").hidden = true;
     showInspector(shown.get(state.selected));
     drawMap();
+    mapWasOpen = true;
     return;
   }
+  // Told once that it was left, it puts back what it took from this page.
+  if (mapWasOpen) { mapWasOpen = false; drawMap(); $("#counts").title = ""; }
   const svg = $("#graph");
   svg.innerHTML = "";
   // The timeline replaces the view while it replays a run; every view below

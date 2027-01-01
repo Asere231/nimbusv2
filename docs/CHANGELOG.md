@@ -2,7 +2,7 @@
 
 ## 0.31.1 — 2026-12-31
 
-**Three repairs.** No milestone. Nothing is new, and a data directory of 0.31.0 loads as it is (tried
+**Four repairs.** No milestone. Nothing is new, and a data directory of 0.31.0 loads as it is (tried
 with one of every resource type on all three clouds, 2026-12-31).
 
 - **Fixed**: Nimbus left an empty Docker volume for each cloud, `nimbus-ec2-disks-…`, `nimbus-vm-disks-…` and
@@ -15,6 +15,8 @@ with one of every resource type on all three clouds, 2026-12-31).
   one file that both write.
 - **Fixed**: with the Legend open, a view of the page (3D, Map or Blocks) that was opened for the first time
   stayed empty, and did until the page was loaded again with the Legend closed.
+- **Fixed**: Classic lost its PNG button and its "system namespaces" switch once another view had been open. And
+  a view kept the number of resources that Classic had written, of one cloud alone.
 
 ## 0.31.0 — 2026-12-31
 

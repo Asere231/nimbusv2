@@ -41,6 +41,7 @@ const highOf = (n) => (kit.topOf || roofOf)(n);
 let scene = null, overlay = null, cam = null;
 let model = null, links = null, built = {}, buildCost = 0, rebuildTimer = null;
 let here = null;               // the place the list is showing
+let away = false;              // Classic was open since, and wrote its own numbers
 let touched = false;           // the viewer has moved the camera themself
 let queued = false, flight = null, tour = null;
 let ways = null, drawn = "";     // the streets, once somebody rides, and which ways are painted
@@ -153,7 +154,7 @@ const pause = (cost) => Math.min(cost * 6, Math.max(1000, cost * 2));
 // replay or the plan are not the ones already drawn.
 export function updateMap() {
   applyPanels();
-  if (!onMap()) { endTour(); return; }
+  if (!onMap()) { endTour(); away = true; return; }
   showLinesButton(); showTools(); speak(pictures[state.mode].kit.words);
   document.body.classList.toggle("turns", pictures[state.mode].turns !== false);
   if (!choose()) return;
@@ -173,6 +174,8 @@ export function updateMap() {
     if (!rebuildTimer || now.kit !== built.kit) rebuild(now);
   }
   if (!model) return;
+  if (away) onTally(tally(model), state.replay || state.all);
+  away = false;
   waits.within(SOON);
   for (const [set, color] of [[state.entered, "#2f7d5b"], [state.flashed, "#d9a521"]]) {
     for (const key of set) { const n = model.nodes.get(key); if (n) { pulses.push({ node: n, color, from: performance.now() }); set.delete(key); } }

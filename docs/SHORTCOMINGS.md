@@ -87,9 +87,9 @@ instances and their access entries decide: 17. Deployment stacks
 make deny assignments since 2026-12-28, and the four condition attributes are
 answered: 16. The users of a domain mount an Azure file share
 since 2026-12-29: 15. On 2026-12-31 empty Docker volumes that a delete left were
-found, 16, and fixed the same day: 15. So was a view of the page that stayed empty
-with the legend open. **Nothing is deferred now.** What each area still leaves out
-is in its Shipped entry in ROADMAP.
+found, 16, and fixed the same day: 15. So were two of the page: a view
+that stayed empty with the legend open, and what Classic lost to a view. **Nothing
+is deferred now.** What each area still leaves out is in its Shipped entry in ROADMAP.
 
 Closed, listed so a reader does not go looking: **Azure web sites**,
 **DynamoDB indexes**, **Storage tables**, **SAS**, **ADLS Gen2**, **Key
